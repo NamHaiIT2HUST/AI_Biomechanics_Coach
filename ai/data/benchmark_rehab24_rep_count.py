@@ -4,6 +4,7 @@ Source has no bottom labels. Interval matching is approximate until frame
 indexing and synchronization have been independently verified.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -11,10 +12,16 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'backend'))
 from app.core.pipeline import analyze_squat_video
+from app.config import settings
 from app.core.pose import PoseEngine
 from prepare_squat_datasets import OUTPUT
 
 DATA = OUTPUT / 'rehab24_6'
+
+
+def sha256(path):
+    with Path(path).open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
 class ProgressPoseEngine(PoseEngine):
@@ -52,10 +59,14 @@ def main():
     if not refs or any(r['split'] != 'train' for r in refs):
         raise ValueError('Only existing train videos are eligible for this exploratory run')
     # Orientation changes within recordings, so never claim a verified side view.
-    result = analyze_squat_video(OUTPUT / refs[0]['video_path'], camera_view='unknown', engine=ProgressPoseEngine())
+    video_path = OUTPUT / refs[0]['video_path']
+    video_sha256 = sha256(video_path)
+    model_sha256 = sha256(settings.MODEL_PATH)
+    result = analyze_squat_video(video_path, camera_view='unknown', engine=ProgressPoseEngine(model_path=str(settings.MODEL_PATH)))
     bottoms = [r['bottom_frame'] for r in result['reps']]
     comparison = compare_intervals(refs, bottoms)
     report = {'video_id': args.video_id, 'camera': args.camera, 'split': 'train',
+              'video_sha256': video_sha256, 'pose_model_sha256': model_sha256,
               'comparison': comparison, 'pipeline': result,
               'limitations': ['Exploratory only; source frame indexing and synchronization unverified.',
                               'Source intervals are not bottom-frame labels.',

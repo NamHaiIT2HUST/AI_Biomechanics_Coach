@@ -31,6 +31,12 @@ Chạy để tạo bảng ở thư mục khác nếu mặc định đã tồn t�
 
 Lệnh xử lý video có thể mất lâu; output đã tồn tại sẽ không bị ghi đè. Cần thêm kiểm tra đồng bộ, rà nhãn, nhiều người và nhiều video trước khi rút kết luận về độ chính xác.
 
+Lần chạy thăm dò ngày 2026-11-29 trên `PM_022` camera 17: pipeline đọc 2.757 frame, phát hiện pose 2.757/2.757 và báo coverage `complete`; 21 rep dự đoán đều nằm trong 21/22 khoảng rep nguồn. Khoảng chưa khớp là rep 10, frame nguồn 1160–1230, có cờ người phụ ở camera này. Đã xem 6 ảnh lấy mẫu trong khoảng này: có chuyển động squat và người phụ xuất hiện ở mép hình; điều đó không chứng minh nguyên nhân bỏ sót. Ảnh cục bộ: `data/outputs/rehab24_rep10_review.jpg`. Một video và giả thuyết so khớp tạm thời không đại diện cho độ chính xác chung. Kết quả chi tiết cục bộ: `data/outputs/rehab24_benchmark/PM_022_c17.json`.
+
+Camera 18 của cùng bản ghi: pipeline đọc 2.757 frame, phát hiện pose 2.757/2.757, coverage `complete`; 12 dự đoán khớp 12/22 khoảng nguồn, không có dự đoán ngoài khoảng. 10 khoảng chưa khớp đều thuộc các đoạn mà nguồn ghi camera 17 là `half-profile` (camera 18 cũng nửa nghiêng); hai khoảng `half-profile` khác vẫn khớp. Hướng thay đổi theo rep nên không thể gắn một góc cố định cho cả video. Đây là dấu hiệu cần nghiên cứu, không đủ chứng minh góc quay là nguyên nhân hoặc cho phép thay đổi ngưỡng theo tập này. Kết quả cục bộ: `data/outputs/rehab24_benchmark/PM_022_c18.json`.
+
+Hai báo cáo trên được tạo trước khi bổ sung SHA-256 của video và model vào script, nên không chứa hai mã đó; các lần chạy sau sẽ ghi chúng để hỗ trợ tái lập.
+
 ## Đối chiếu cấu trúc khớp
 
 REHAB sử dụng 26 vị trí khớp từ skeleton mocap; MediaPipe cung cấp 33 landmark. Các cặp dự kiến chỉ để nghiên cứu, cần xác minh định nghĩa vị trí, bên trái/phải và hệ tọa độ trước khi tính sai số:
