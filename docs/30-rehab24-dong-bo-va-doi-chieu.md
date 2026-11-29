@@ -1,0 +1,45 @@
+# REHAB24-6: rà soát và đối chiếu
+
+## Kiểm tra trực quan bước đầu
+
+`review_rehab24_alignment.py` tạo 14 bảng ảnh từ 7 video train × 2 camera; mỗi bảng gồm đầu rep và giữa rep cho 3 rep đầu/giữa/cuối. Sử dụng cùng chỉ số 0-based để vẽ tạm tọa độ 2D lên video; đây là giả thuyết kiểm tra, không phải xác nhận ground truth. Các ảnh nằm trong dữ liệu cục bộ bị Git bỏ qua và có thể chứa người thật, không tự công khai.
+
+Đã xem 4 bảng `PM_022` camera 17/18, `PM_105` camera 17 và `PM_126` camera 18: các điểm nhìn chung nằm gần vị trí cơ thể ở những ảnh được lấy mẫu. Đây chỉ là đánh giá trực quan thô: không thể loại trừ lệch một vài frame, lỗi khớp cụ thể, bất đồng ở các đoạn khác, hoặc xác nhận nhãn rep. Các bảng còn lại chưa được đánh giá thủ công. Chưa mở cờ xác nhận đồng bộ.
+
+Chạy để tạo bảng ở thư mục khác nếu mặc định đã tồn tại:
+
+```bash
+./.venv/Scripts/python.exe ai/data/review_rehab24_alignment.py --output data/outputs/rehab24_alignment_review
+```
+
+## Rà cờ dữ liệu
+
+`audit_rehab24_quality.py` tạo manifest giữ nguyên tất cả các dòng, cộng cờ chất lượng; không đổi nhãn. Có 36 rep có người phụ đáng kể trong ít nhất một góc và 4 rep có cờ lỗi mocap. Mọi dòng vẫn bị đánh dấu chưa xác minh đồng bộ. `--decode-all` đọc tuần tự từng frame và so sánh số frame giải mã với metadata; kết quả từng video có SHA-256 và có thể tiếp tục nếu dừng giữa chừng. Số frame đọc được bằng metadata không chứng minh không có lỗi hình ảnh hay mốc frame đúng.
+
+```bash
+./.venv/Scripts/python.exe ai/data/audit_rehab24_quality.py
+./.venv/Scripts/python.exe -u ai/data/audit_rehab24_quality.py --decode-all
+```
+
+## So sánh đếm rep thăm dò
+
+`benchmark_rehab24_rep_count.py` chạy pipeline hiện tại trên một video train, so khớp tối đa một điểm đáy dự đoán với mỗi khoảng rep nguồn. Source chỉ có khoảng đầu/cuối, không có nhãn đáy; mốc cũng chưa xác minh đồng bộ, nên thống kê là thăm dò, không phải kết quả benchmark chính thức. Camera view để `unknown` vì hướng người tập có thể thay đổi trong một bản ghi. Kiểm tra trạng thái coverage trước khi diễn giải số đếm. Không dùng tập test để chỉnh tham số.
+
+```bash
+./.venv/Scripts/python.exe -u ai/data/benchmark_rehab24_rep_count.py --video-id PM_022 --camera 17 --output data/outputs/rehab24_benchmark/PM_022_c17.json
+```
+
+Lệnh xử lý video có thể mất lâu; output đã tồn tại sẽ không bị ghi đè. Cần thêm kiểm tra đồng bộ, rà nhãn, nhiều người và nhiều video trước khi rút kết luận về độ chính xác.
+
+## Đối chiếu cấu trúc khớp
+
+REHAB sử dụng 26 vị trí khớp từ skeleton mocap; MediaPipe cung cấp 33 landmark. Các cặp dự kiến chỉ để nghiên cứu, cần xác minh định nghĩa vị trí, bên trái/phải và hệ tọa độ trước khi tính sai số:
+
+| Tên REHAB | Chỉ số REHAB | Landmark MediaPipe dự kiến | Chỉ số MediaPipe |
+|---|---:|---|---:|
+| LeftUpLeg / RightUpLeg | 16 / 21 | left / right hip | 23 / 24 |
+| LeftLeg / RightLeg | 17 / 22 | left / right knee | 25 / 26 |
+| LeftFoot / RightFoot | 18 / 23 | left / right ankle | 27 / 28 |
+| LeftToeBase / RightToeBase | 19 / 24 | left / right foot index | 31 / 32 |
+
+Tên tương tự không đảm bảo cùng mốc giải phẫu; `Hips` là khớp trung tâm, không nên gán cho một hông riêng lẻ. Các kênh 3D có hệ tọa độ, đơn vị và ý nghĩa kênh thứ tư chưa xác minh. Không tính sai số định lượng hoặc train model pose từ bảng này cho đến khi có phép biến đổi và kiểm định độc lập.
