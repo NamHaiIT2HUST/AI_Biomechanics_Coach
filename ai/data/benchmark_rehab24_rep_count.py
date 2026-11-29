@@ -11,9 +11,18 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'backend'))
 from app.core.pipeline import analyze_squat_video
+from app.core.pose import PoseEngine
 from prepare_squat_datasets import OUTPUT
 
 DATA = OUTPUT / 'rehab24_6'
+
+
+class ProgressPoseEngine(PoseEngine):
+    def extract_from_video(self, video_path, **kwargs):
+        def progress(current, total):
+            if current == 1 or current % 300 == 0 or current == total:
+                print(f'Pose: {current}/{total} frames', flush=True)
+        return super().extract_from_video(video_path, progress_callback=progress, **kwargs)
 
 
 def compare_intervals(references, bottoms):
@@ -43,7 +52,7 @@ def main():
     if not refs or any(r['split'] != 'train' for r in refs):
         raise ValueError('Only existing train videos are eligible for this exploratory run')
     # Orientation changes within recordings, so never claim a verified side view.
-    result = analyze_squat_video(OUTPUT / refs[0]['video_path'], camera_view='unknown')
+    result = analyze_squat_video(OUTPUT / refs[0]['video_path'], camera_view='unknown', engine=ProgressPoseEngine())
     bottoms = [r['bottom_frame'] for r in result['reps']]
     comparison = compare_intervals(refs, bottoms)
     report = {'video_id': args.video_id, 'camera': args.camera, 'split': 'train',
