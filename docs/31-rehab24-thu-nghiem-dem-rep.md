@@ -37,3 +37,15 @@ Validation gồm một người, hai camera. Pose extraction chỉ được ch�
 ```
 
 Các lệnh từ chối ghi đè tệp đã tồn tại. Trích xuất pose là suy luận trên model có sẵn, không phải huấn luyện.
+
+Kết quả chạy sau khi cố định commit `369ffa2` trên người `PM_008`, hai camera:
+
+| Camera | Khoảng nguồn | Pipeline gốc khớp | Bổ sung thận trọng khớp | Dự đoán không khớp, cả hai phương án |
+|---|---:|---:|---:|---:|
+| 17 | 27 | 13 | 27 | 0 |
+| 18 | 27 | 19 | 27 | 0 |
+| Tổng rep-camera | 54 | 32 | 54 | 0 |
+
+Hai luồng pose báo coverage `complete`; 22 ứng viên được bổ sung. Hai camera ghi cùng 27 rep, không phải 54 rep độc lập. Nhãn nguồn không có đáy, chỉ là khoảng; frame convention vẫn chưa xác minh. Validation chỉ gồm một người và mô hình đang ở giai đoạn nghiên cứu: không đưa bổ sung thận trọng vào sản phẩm hoặc kết luận hiệu năng tổng quát từ các số này. Kết quả chi tiết cục bộ: `data/outputs/rehab24_benchmark/validation_cohort_summary.json`.
+
+Tiếp theo: thử video có bối cảnh khác, rà thủ công một mẫu candidate bổ sung để phát hiện đếm trùng/ngưỡng sai, đánh giá độ tin cậy camera thay đổi và trường hợp pose thiếu. Giữ tập test cho đánh giá cuối đã định trước.
