@@ -45,6 +45,20 @@ Trên cùng `PM_022` camera 18, pose cache có SHA-256 của video và model. Ph
 
 Người thứ hai `PM_029` camera 18: mỗi bên khớp 20/20 khoảng; bên trái có 1/20 rep `needs_review`, bên phải 20/20 rep `needs_review`. Mỗi video tương ứng một người: vẫn quá ít để đánh giá tổng quát. Hai lượt so khớp dựa trên quy ước chỉ số tạm thời; không dùng test để chọn bên hay ngưỡng.
 
+Người thứ ba `PM_038` camera 18: bên trái khớp 19/20 khoảng và bên phải 18/20. So sánh vẫn mang tính thăm dò và không cho thấy một bên luôn tốt hơn.
+
+`explore_rehab24_dual_side.py` nhóm các ứng viên hai bên trùng thời gian, không dùng nhãn khi chọn ứng viên và giữ cờ cần rà khi visibility thấp hoặc chồng lấn mơ hồ. Thử trên `PM_022`, `PM_029`, `PM_038`: lần lượt chọn 12/22, 19/20, 15/20 khoảng; số nhóm cần rà lần lượt 21, 20, 9. Nếu chỉ giữ nhóm hoàn toàn không có cờ, chỉ còn lần lượt 1/22, 0/20, 8/20 khoảng. Các cờ trong thí nghiệm này rất thận trọng, không phải số lỗi đã được con người xác nhận. Không tích hợp vào pipeline sản phẩm hoặc xem là cải thiện; cần thiết kế và đánh giá độc lập thêm.
+
+### Khảo sát lệch frame
+
+`audit_rehab24_sync_offsets.py` đối chiếu 6 cặp khớp hông/gối/cổ chân gần tương ứng của MediaPipe và mocap 2D trên cùng tập điểm nhìn thấy, với offset từ −3 đến +3 frame. Trên ba cache train `PM_022`, `PM_029`, `PM_038` camera 18, offset 0 đều có sai số trung vị nhỏ nhất trong dải thử. Đây chưa phải xác nhận ground truth hay quy ước ranh giới: định nghĩa khớp không đồng nhất, hệ thống camera, latency và sai số pose có thể làm sai lệch phép đo. Không tự dịch frame hoặc mở cờ đồng bộ.
+
+Đánh giá toàn bộ 14 camera-video train có thể mất lâu trên CPU. Script sau xử lý tuần tự, lưu từng video và kiểm tra provenance trước khi tiếp tục. Nó không chạy trên validation/test hay train model. Dừng bằng Ctrl+C và chạy lại để tiếp tục; nếu một tệp lưu dở gây lỗi, giữ lại tệp đó và kiểm tra trước khi chạy tiếp.
+
+```bash
+./.venv/Scripts/python.exe -u ai/data/run_rehab24_train_cohort.py
+```
+
 ```bash
 ./.venv/Scripts/python.exe -u ai/data/extract_rehab24_pose.py --video-id PM_022 --camera 18 --output data/outputs/rehab24_pose/PM_022_c18_new.json
 ./.venv/Scripts/python.exe ai/data/diagnose_rehab24_rep_gaps.py data/outputs/rehab24_pose/PM_022_c18_new.json --output data/outputs/rehab24_benchmark/PM_022_c18_new_diagnostics.json
