@@ -1,4 +1,4 @@
-"""Cache train-only MediaPipe poses for repeatable, non-production diagnostics."""
+"""Cache development MediaPipe poses for repeatable, non-production diagnostics."""
 import argparse
 from dataclasses import asdict
 import hashlib
@@ -24,18 +24,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--video-id', required=True)
     parser.add_argument('--camera', required=True, choices=('17', '18'))
+    parser.add_argument('--split', choices=('train', 'validation'), default='train',
+                        help='Validation must be explicitly selected; test is not supported')
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()
     if args.output.exists():
         raise FileExistsError(f'Refusing to overwrite {args.output}')
     videos = [json.loads(x) for x in (DATA / 'videos_manifest.jsonl').read_text(encoding='utf8').splitlines()]
     rows = [r for r in videos if r['video_id'] == args.video_id and r['camera'] == args.camera]
-    if len(rows) != 1 or rows[0]['split'] != 'train':
-        raise ValueError('Only an existing train video is eligible')
+    if len(rows) != 1 or rows[0]['split'] != args.split:
+        raise ValueError('Video does not belong to the selected development split')
     video = OUTPUT / rows[0]['path']
     model = Path(settings.MODEL_PATH)
     provenance = {'dataset': 'REHAB24-6', 'video_id': args.video_id, 'camera': args.camera,
-                  'split': 'train', 'video_sha256': sha256(video), 'model_sha256': sha256(model),
+                  'split': args.split, 'video_sha256': sha256(video), 'model_sha256': sha256(model),
                   'pose_model': model.name}
     extraction = ProgressPoseEngine(model_path=str(model)).extract_from_video(str(video))
     if extraction.total_frames != rows[0]['frame_count']:
