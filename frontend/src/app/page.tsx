@@ -279,14 +279,33 @@ export default function Home() {
 
         <div className={`content ${studioMode ? "content-studio" : ""}`}>
           {!studioMode && (
-            <div className="heading">
+            <section className="hero-banner">
               <div>
-                <div className="eyebrow"><span /> AI BIOMECHANICS COACH</div>
-                <h1>Hiểu chuyển động.<br /><em>Tập tốt hơn.</em></h1>
-                <p>Tải video squat lên để xem đồ thị góc đồng bộ, ảnh khung xương điểm đáy và thời gian từng pha.</p>
+                <div className="eyebrow"><span /> AI BIOMECHANICS COACH · PROJECT 3</div>
+                <h1>Hiểu chuyển động.<br /><em>Tập chuẩn &amp; an toàn hơn.</em></h1>
+                <p>Phân tích video Squat cục bộ từ camera thường: trích xuất 33 khớp MediaPipe, lọc mượt Savitzky-Golay, tách từng rep theo FSM và đồng bộ đồ thị góc theo từng khung hình.</p>
+                <div className="hero-pills">
+                  <span>● 33 Khớp MediaPipe Heavy</span>
+                  <span>● Đồ thị góc đồng bộ video</span>
+                  <span>● Tua chính xác -1/+1 frame</span>
+                  {result && <button type="button" className="export-result" onClick={() => setShowUpload(false)}>← Quay lại Studio hiện tại</button>}
+                </div>
               </div>
-              {result ? <button type="button" className="export-result" onClick={() => setShowUpload(false)}>← Quay lại kết quả hiện tại</button> : <div className="heading-tag"><div>SQUAT<br /><small>PHÂN TÍCH VIDEO</small></div></div>}
-            </div>
+              <div className="hero-visual" aria-hidden="true">
+                <div className="hero-visual-top"><span>QUỸ ĐẠO GÓC GỐI (MINH HỌA)</span><b>SQUAT LAB</b></div>
+                <svg className="hero-spark" viewBox="0 0 280 74" fill="none">
+                  <line x1="0" y1="54" x2="280" y2="54" stroke="rgba(216,243,112,0.28)" strokeDasharray="4 4" />
+                  <path d="M4 14 C 36 14, 48 62, 78 62 C 108 62, 122 14, 152 14 C 182 14, 198 58, 224 58 C 248 58, 260 16, 276 16" stroke="#d8f370" strokeWidth="2.8" strokeLinecap="round" />
+                  <circle cx="78" cy="62" r="4.5" fill="#fff" stroke="#d8f370" strokeWidth="2" />
+                  <circle cx="224" cy="58" r="4.5" fill="#fff" stroke="#d8f370" strokeWidth="2" />
+                </svg>
+                <div className="hero-stats">
+                  <div><span>TỐC ĐỘ CPU</span><strong>~14 FPS</strong></div>
+                  <div><span>BỘ LỌC</span><strong>Savgol</strong></div>
+                  <div><span>RIÊNG TƯ</span><strong>100% Local</strong></div>
+                </div>
+              </div>
+            </section>
           )}
 
           {studioMode && result ? (
@@ -537,13 +556,24 @@ export default function Home() {
                     <div className="skeleton-shimmer skeleton-rep" />
                   </div>
                 ) : (
-                  <div className="empty">
-                    <div className="empty-symbol" aria-hidden="true">
-                      <svg viewBox="0 0 150 150" fill="none"><circle cx="75" cy="75" r="63" stroke="currentColor" strokeDasharray="4 7" /><circle cx="75" cy="75" r="46" stroke="currentColor" opacity=".25" /><circle cx="72" cy="35" r="8" fill="currentColor" /><path d="M72 47 L64 70 L91 77 M64 70 L48 91 L31 99 M91 77 L96 101 L116 106 M66 57 L89 61 L105 52" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /><circle cx="64" cy="70" r="5" fill="#d8f370" /><circle cx="91" cy="77" r="5" fill="#d8f370" /></svg>
+                  <div className="showcase-empty">
+                    <div className="showcase-stage">
+                      <div className="empty-symbol" aria-hidden="true">
+                        <svg viewBox="0 0 150 150" fill="none"><circle cx="75" cy="75" r="63" stroke="currentColor" strokeDasharray="4 7" /><circle cx="75" cy="75" r="46" stroke="currentColor" opacity=".25" /><circle cx="72" cy="35" r="8" fill="currentColor" /><path d="M72 47 L64 70 L91 77 M64 70 L48 91 L31 99 M91 77 L96 101 L116 106 M66 57 L89 61 L105 52" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /><circle cx="64" cy="70" r="5" fill="#d8f370" /><circle cx="91" cy="77" r="5" fill="#d8f370" /></svg>
+                      </div>
+                      <div className="showcase-copy">
+                        <h3>Mỗi rep đều có câu chuyện.</h3>
+                        <p>Tải video Squat bên trái để mở <b>Analysis Studio</b>: xem video quay chậm, bấm trực tiếp lên đồ thị góc để tua và phóng to ảnh khung xương điểm đáy.</p>
+                      </div>
                     </div>
-                    <h3>Mỗi rep đều có câu chuyện.</h3>
-                    <p>Tải video lên để mở Studio phân tích với đồ thị góc đồng bộ, tua từng khung hình và ảnh khung xương điểm đáy.</p>
-                    <div className="empty-tags"><span>ĐỒ THỊ ĐỒNG BỘ</span><span>TUA -1/+1 FRAME</span><span>ẢNH ĐIỂM ĐÁY</span></div>
+                    <div className="feature-grid">
+                      <div className="feature-tile"><i>01</i><strong>Đồ thị góc đồng bộ</strong><p>Theo dõi góc gối và độ ngả thân theo thời gian thực, nhấn vào bất kỳ điểm nào để tua video.</p></div>
+                      <div className="feature-tile"><i>02</i><strong>Ảnh khung xương đáy</strong><p>Tự động chụp khung hình thấp nhất của từng rep kèm số đo góc và cảnh báo độ tin cậy.</p></div>
+                      <div className="feature-tile"><i>03</i><strong>Kiểm soát minh bạch</strong><p>Từ chối kết luận khi sai góc quay hoặc thiếu khớp, hỗ trợ tải JSON và xóa sạch dữ liệu.</p></div>
+                    </div>
+                    <div className="showcase-note">
+                      <span><b>Mẹo thử nhanh:</b> Dùng <code>test_squat.mp4</code> (~12s xử lý) hoặc <code>sample_squat.mp4</code> trong <code>data/raw/</code>.</span>
+                    </div>
                   </div>
                 )}
               </section>
