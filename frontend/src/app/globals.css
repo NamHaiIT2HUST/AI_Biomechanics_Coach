@@ -61,4 +61,11 @@ footer{color:#64786a;font-size:12px;line-height:1.5}
 .skeleton-meta{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .skeleton-stat{height:68px}
 .skeleton-rep{height:92px}
+@media(min-width:901px){.upload-card{position:sticky;top:20px}}
+.video-wrap video{max-height:340px}
+.rep-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.rep-tab{border:1px solid #d7e5d5;background:#f5f9f3;color:#2e4f3b;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px}
+.rep-tab:hover{background:#eaf4e5}
+.rep-tab.active{background:#1e503a;color:#fff;border-color:#1e503a}
+.rep-tab small{font-weight:500;opacity:.8}
 @media(max-width:760px){.stage-list{grid-template-columns:1fr}.processing-hero{flex-wrap:wrap}.elapsed-pill{margin-left:0}}
