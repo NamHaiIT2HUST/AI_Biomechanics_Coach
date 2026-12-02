@@ -3,6 +3,7 @@ from contextlib import contextmanager, closing
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import shutil
 import sqlite3
 
 
@@ -16,6 +17,8 @@ class AnalysisStore:
         self.root.mkdir(parents=True, exist_ok=True)
         self.video_dir = self.root / 'videos'
         self.video_dir.mkdir(exist_ok=True)
+        self.evidence_dir = self.root / 'evidence'
+        self.evidence_dir.mkdir(exist_ok=True)
         self.db_path = self.root / 'analyses.sqlite3'
         with self.connect() as conn:
             conn.execute('''CREATE TABLE IF NOT EXISTS analyses (
@@ -81,5 +84,8 @@ class AnalysisStore:
             if row['video_name'] not in (analysis_id + '.mp4', analysis_id + '.mov'):
                 raise ValueError('Invalid stored video name')
             (self.video_dir / row['video_name']).unlink(missing_ok=True)
+            rep_evidence = self.evidence_dir / analysis_id
+            if rep_evidence.is_dir():
+                shutil.rmtree(rep_evidence)
             conn.execute('DELETE FROM analyses WHERE id=?', (analysis_id,))
             return 'deleted'

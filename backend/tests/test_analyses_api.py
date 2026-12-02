@@ -180,3 +180,24 @@ def test_bilateral_supplement_flag_passes_config_when_enabled(tmp_path, mp4_byte
         assert response.status_code == 202
         assert wait_for(client, response.json()['id'], {'completed', 'failed'})['status'] == 'completed'
     assert seen == [('unknown', True)]
+
+
+def test_rep_snapshot_endpoint_and_delete_cleanup(tmp_path, mp4_bytes):
+    def runner(path, *, camera_view, evidence_dir):
+        evidence_dir.mkdir(parents=True, exist_ok=True)
+        (evidence_dir / 'rep_01.jpg').write_bytes(b'\xff\xd8\xff\xe0dummy-jpeg')
+        return {'outcome': 'reps_detected', 'detected_rep_count': 1, 'reps': [{'rep_id': 1, 'has_snapshot': True}]}
+    storage = tmp_path / 'store'
+    with TestClient(create_app(storage_dir=storage, runner=runner)) as client:
+        response = client.post('/api/v1/analyses', files={'file': ('video.mp4', mp4_bytes, 'video/mp4')}, data={'camera_view': 'side_90deg'})
+        assert response.status_code == 202
+        analysis_id = response.json()['id']
+        assert wait_for(client, analysis_id, {'completed'})['status'] == 'completed'
+
+        snap = client.get(f'/api/v1/analyses/{analysis_id}/reps/1/snapshot')
+        assert snap.status_code == 200 and snap.headers['content-type'] == 'image/jpeg'
+        assert client.get(f'/api/v1/analyses/{analysis_id}/reps/2/snapshot').status_code == 404
+        assert client.get(f'/api/v1/analyses/{analysis_id}/reps/0/snapshot').status_code == 422
+
+        assert client.delete(f'/api/v1/analyses/{analysis_id}').status_code == 204
+        assert not (storage / 'evidence' / analysis_id).exists()

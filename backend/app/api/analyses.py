@@ -1,5 +1,6 @@
 """Squat video analysis endpoints."""
 from concurrent.futures import ThreadPoolExecutor
+import inspect
 import logging
 import math
 from pathlib import Path
@@ -64,6 +65,8 @@ def process_job(store, analysis_id: str, runner, count_mode: str = 'standard', b
             if bilateral_supplement:
                 config['rep_counter']['bilateral_supplement'] = True
             kwargs['config'] = config
+        if 'evidence_dir' in inspect.signature(runner).parameters:
+            kwargs['evidence_dir'] = store.evidence_dir / analysis_id
         result = runner(store.video_dir / row['video_name'], **kwargs)
         store.finish(analysis_id, result)
     except Exception:
@@ -170,3 +173,17 @@ def get_video(analysis_id: UUID, request: Request):
         raise HTTPException(status_code=404, detail='Video not found.')
     media_type = 'video/quicktime' if path.suffix == '.mov' else 'video/mp4'
     return FileResponse(path, media_type=media_type, filename='video' + path.suffix, content_disposition_type='inline')
+
+
+@router.get('/analyses/{analysis_id}/reps/{rep_id}/snapshot', response_class=FileResponse)
+def get_rep_snapshot(analysis_id: UUID, rep_id: int, request: Request):
+    if rep_id < 1:
+        raise HTTPException(status_code=422, detail='rep_id must be positive.')
+    store = request.app.state.analysis_store
+    row = store.get(str(analysis_id))
+    if row is None:
+        raise HTTPException(status_code=404, detail='Analysis not found.')
+    path = store.evidence_dir / str(analysis_id) / f'rep_{rep_id:02d}.jpg'
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail='Snapshot not found.')
+    return FileResponse(path, media_type='image/jpeg', filename=f'rep_{rep_id:02d}.jpg', content_disposition_type='inline')

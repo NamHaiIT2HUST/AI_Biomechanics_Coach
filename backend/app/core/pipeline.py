@@ -12,6 +12,7 @@ from pathlib import Path
 
 from app.config import settings
 from app.core.evaluator import evaluate_squat, evaluate_squat_analysis
+from app.core.evidence import render_rep_bottom_snapshots
 from app.core.partial_landmark_analysis import analyze_detected_spans
 from app.core.pose import PoseEngine
 
@@ -47,7 +48,7 @@ def _parameters(config):
     return values
 
 
-def analyze_squat_video(video_path, *, camera_view, config=None, engine=None):
+def analyze_squat_video(video_path, *, camera_view, config=None, engine=None, evidence_dir=None):
     """Run pose → kinematics → segmentation → evaluator on one local video.
 
     Does not store the video or output automatically; an injected engine can be
@@ -69,10 +70,19 @@ def analyze_squat_video(video_path, *, camera_view, config=None, engine=None):
     analysis = analyze_detected_spans(pose, **params, bilateral_supplement=bilateral_supplement)
     evaluation = evaluate_squat_analysis(analysis, config, camera_view=camera_view)
     evaluations = {item['rep_id']: item for item in evaluation['reps']}
+    snapshots = (
+        render_rep_bottom_snapshots(
+            video, pose, analysis['reps'], Path(evidence_dir), default_side=analysis['dominant_side']
+        )
+        if evidence_dir is not None and analysis['reps']
+        else {}
+    )
     reps = []
     for rep in analysis['reps']:
         entry = dict(rep)
         entry['assessment'] = evaluations[rep['rep_id']]['rules']
+        if rep['rep_id'] in snapshots:
+            entry['has_snapshot'] = True
         reps.append(entry)
     warnings = [analysis['warning'], evaluation['warning']]
     if analysis.get('supplemented_rep_count', 0) > 0:
