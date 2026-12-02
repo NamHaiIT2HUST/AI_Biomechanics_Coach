@@ -102,3 +102,39 @@ def test_short_candidates_keep_global_frame_offsets_after_gap():
     item = result['short_motion_candidates'][0]
     assert item['bottom_frame'] == 18
     assert item['bottom_time_s'] == pytest.approx(18 / 30)
+
+
+def test_bilateral_supplement_adds_clean_nonoverlapping_rep_only_when_enabled_and_complete():
+    frames = []
+    for i in range(60):
+        t = abs(i - 30) / 22.0
+        left_knee_x = 0.50 if t >= 1.0 else 0.50 + 0.25 * (1.0 - t)
+        landmarks = [
+            {'name': 'left_shoulder', 'x': 0.50, 'y': 0.25, 'visibility': 0.85},
+            {'name': 'right_shoulder', 'x': 0.52, 'y': 0.25, 'visibility': 0.95},
+            {'name': 'left_hip', 'x': 0.50, 'y': 0.50, 'visibility': 0.85},
+            {'name': 'right_hip', 'x': 0.52, 'y': 0.50, 'visibility': 0.95},
+            {'name': 'left_knee', 'x': left_knee_x, 'y': 0.70, 'visibility': 0.85},
+            {'name': 'right_knee', 'x': 0.52, 'y': 0.70, 'visibility': 0.95},
+            {'name': 'left_ankle', 'x': 0.50, 'y': 0.90, 'visibility': 0.85},
+            {'name': 'right_ankle', 'x': 0.52, 'y': 0.90, 'visibility': 0.95},
+        ]
+        frames.append({'frame_idx': i, 'is_detected': True, 'landmarks': landmarks})
+    payload = {'fps': 30.0, 'width': 160, 'height': 120, 'frames': frames}
+
+    baseline = analyze_detected_spans(payload, bilateral_supplement=False)
+    assert baseline['dominant_side'] == 'right'
+    assert baseline['reps'] == []
+    assert baseline['supplemented_rep_count'] == 0
+
+    augmented = analyze_detected_spans(payload, bilateral_supplement=True)
+    assert augmented['supplemented_rep_count'] == 1
+    assert len(augmented['reps']) == 1
+    assert augmented['reps'][0]['supplemented'] is True
+    assert augmented['reps'][0]['source_side'] == 'left'
+
+    partial_frames = [dict(f) for f in frames]
+    partial_frames[0] = {'frame_idx': 0, 'is_detected': False, 'landmarks': []}
+    partial_augmented = analyze_detected_spans({'fps': 30.0, 'width': 160, 'height': 120, 'frames': partial_frames}, bilateral_supplement=True)
+    assert partial_augmented['status'] == 'partial'
+    assert partial_augmented['supplemented_rep_count'] == 0

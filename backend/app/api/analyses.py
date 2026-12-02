@@ -50,16 +50,19 @@ def check_video(path: Path):
         capture.release()
 
 
-def process_job(store, analysis_id: str, runner, count_mode: str = 'standard'):
+def process_job(store, analysis_id: str, runner, count_mode: str = 'standard', bilateral_supplement: bool = False):
     if not store.start(analysis_id):
         return
     row = store.get(analysis_id)
     try:
         kwargs = {'camera_view': row['camera_view']}
-        if count_mode == 'fast':
+        if count_mode == 'fast' or bilateral_supplement:
             config = load_squat_config()
-            config['rep_counter']['min_duration_s'] = 0.8
-            config['rep_counter']['mode'] = 'fast'
+            if count_mode == 'fast':
+                config['rep_counter']['min_duration_s'] = 0.8
+                config['rep_counter']['mode'] = 'fast'
+            if bilateral_supplement:
+                config['rep_counter']['bilateral_supplement'] = True
             kwargs['config'] = config
         result = runner(store.video_dir / row['video_name'], **kwargs)
         store.finish(analysis_id, result)
@@ -81,6 +84,7 @@ async def create_analysis(
     exercise_id: Literal['squat'] = Form('squat'),
     camera_view: CameraView = Form(...),
     count_mode: Literal['standard', 'fast'] = Form('standard'),
+    bilateral_supplement: bool = Form(False),
 ):
     extension = Path(file.filename or '').suffix.lower()
     if extension not in ('.mp4', '.mov'):
@@ -117,7 +121,9 @@ async def create_analysis(
         store.create(analysis_id, video_name, camera_view)
         stored = True
         try:
-            request.app.state.analysis_executor.submit(process_job, store, analysis_id, request.app.state.analysis_runner, count_mode)
+            request.app.state.analysis_executor.submit(
+                process_job, store, analysis_id, request.app.state.analysis_runner, count_mode, bilateral_supplement
+            )
         except RuntimeError as exc:
             store.fail(analysis_id, 'worker_unavailable')
             raise HTTPException(status_code=503, detail='Analysis worker is unavailable.') from exc

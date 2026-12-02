@@ -65,7 +65,8 @@ def analyze_squat_video(video_path, *, camera_view, config=None, engine=None):
     pose = asdict(extraction)
     if not pose['frames'] or extraction.total_frames != len(pose['frames']):
         raise ValueError('No usable decoded frames or inconsistent extraction metadata')
-    analysis = analyze_detected_spans(pose, **params)
+    bilateral_supplement = bool(config.get('rep_counter', {}).get('bilateral_supplement', False))
+    analysis = analyze_detected_spans(pose, **params, bilateral_supplement=bilateral_supplement)
     evaluation = evaluate_squat_analysis(analysis, config, camera_view=camera_view)
     evaluations = {item['rep_id']: item for item in evaluation['reps']}
     reps = []
@@ -74,6 +75,8 @@ def analyze_squat_video(video_path, *, camera_view, config=None, engine=None):
         entry['assessment'] = evaluations[rep['rep_id']]['rules']
         reps.append(entry)
     warnings = [analysis['warning'], evaluation['warning']]
+    if analysis.get('supplemented_rep_count', 0) > 0:
+        warnings.append('Experimental bilateral supplement added reps from the secondary side; verify against video.')
     if camera_view != 'side_90deg':
         warnings.append('Side-view metrics are unavailable for the supplied camera view.')
     min_fps = config.get('camera', {}).get('min_fps')
@@ -93,7 +96,8 @@ def analyze_squat_video(video_path, *, camera_view, config=None, engine=None):
                   'duration_s': extraction.total_frames / extraction.fps,
                   'camera_view': camera_view, 'camera_view_verification': 'user_supplied_unverified'},
         'pose': {'detected_frames': extraction.detected_frames_count, 'detection_rate': extraction.detection_rate,
-                 'dominant_side': analysis['dominant_side']},
+                 'dominant_side': analysis['dominant_side'],
+                 'supplemented_rep_count': analysis.get('supplemented_rep_count', 0)},
         'coverage': {'status': analysis['status'], 'missing_frames': analysis['missing_frames'],
                      'analyzed_frames': analysis['analyzed_frames'], 'low_visibility_frames': analysis['low_visibility_frames'],
                      'out_of_frame_frames': analysis['out_of_frame_frames'],
@@ -102,6 +106,7 @@ def analyze_squat_video(video_path, *, camera_view, config=None, engine=None):
                      'warnings': analysis['warnings']},
         'config': {'sha256': hashlib.sha256(canonical_config).hexdigest(), 'parameters': params,
                    'count_mode': config.get('rep_counter', {}).get('mode', 'configured'),
+                   'bilateral_supplement': bilateral_supplement,
                    'experimental': True},
         'detected_rep_count': len(reps), 'reps': reps, 'warnings': warnings,
     }

@@ -167,3 +167,16 @@ def test_fast_mode_passes_explicit_effective_config_and_rejects_unknown_mode(tmp
         assert response.status_code == 202
         assert wait_for(client, response.json()['id'], {'completed', 'failed'})['status'] == 'completed'
     assert seen == [('side_90deg', 'fast', 0.8)]
+
+
+def test_bilateral_supplement_flag_passes_config_when_enabled(tmp_path, mp4_bytes):
+    seen = []
+    def runner(path, *, camera_view, config):
+        seen.append((camera_view, config['rep_counter'].get('bilateral_supplement', False)))
+        return {'outcome': 'no_reps_detected'}
+    with TestClient(create_app(storage_dir=tmp_path / 'store', runner=runner)) as client:
+        files = {'file': ('video.mp4', mp4_bytes, 'video/mp4')}
+        response = client.post('/api/v1/analyses', files=files, data={'camera_view': 'unknown', 'bilateral_supplement': 'true'})
+        assert response.status_code == 202
+        assert wait_for(client, response.json()['id'], {'completed', 'failed'})['status'] == 'completed'
+    assert seen == [('unknown', True)]

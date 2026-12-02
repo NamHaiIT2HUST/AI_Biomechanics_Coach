@@ -32,12 +32,16 @@ def _usable_frame(frame, side, width, height):
 
 def analyze_detected_spans(data: dict[str, Any], *, min_duration_s: float = 1.0,
                            min_visibility: float = 0.5, bottom_threshold: float = 150.0,
-                           standing_threshold: float = 160.0, prominence: float = 15.0):
+                           standing_threshold: float = 160.0, prominence: float = 15.0,
+                           bilateral_supplement: bool = False):
     """Run the strict analyzer per contiguous span, retain original frame indices.
 
     Reps crossing gaps are not reconstructed. A result with gaps is explicitly
     partial and its detected count must not be presented as a complete count.
     Low-visibility detected landmarks retain the strict analyzer's warning.
+    When bilateral_supplement=True and both sides have complete coverage, clean
+    non-overlapping candidates from the secondary side are appended as experimental
+    supplements without altering baseline reps or quality gates.
     """
     frames = data['frames']
     if not frames or any(f.get('frame_idx') != i for i, f in enumerate(frames)):
@@ -112,12 +116,51 @@ def analyze_detected_spans(data: dict[str, Any], *, min_duration_s: float = 1.0,
                 item['missing_pose_near_rep'] = True
             reps.append(item)
     missing = len(frames) - sum(good)
-    return {'status': 'complete' if not missing and analysed == len(frames) else 'partial',
+    status = 'complete' if not missing and analysed == len(frames) else 'partial'
+    supplemented_count = 0
+    if bilateral_supplement and status == 'complete':
+        for item in reps:
+            item.setdefault('source_side', side)
+            item.setdefault('supplemented', False)
+        other_side = 'right' if side == 'left' else 'left'
+        other = analyze_detected_spans(
+            dict(data, dominant_side=other_side),
+            min_duration_s=min_duration_s,
+            min_visibility=min_visibility,
+            bottom_threshold=bottom_threshold,
+            standing_threshold=standing_threshold,
+            prominence=prominence,
+            bilateral_supplement=False,
+        )
+        if other['status'] == 'complete':
+            accepted = []
+            for candidate in other['reps']:
+                if candidate.get('quality_status') != 'no_low_visibility_detected':
+                    continue
+                if any(
+                    candidate['start_frame'] <= existing['end_frame']
+                    and existing['start_frame'] <= candidate['end_frame']
+                    for existing in reps + accepted
+                ):
+                    continue
+                supp_item = deepcopy(candidate)
+                supp_item['source_side'] = other_side
+                supp_item['supplemented'] = True
+                accepted.append(supp_item)
+            if accepted:
+                supplemented_count = len(accepted)
+                reps = sorted(reps + accepted, key=lambda r: (r['start_frame'], r['bottom_frame']))
+                for idx, item in enumerate(reps, start=1):
+                    item['rep_id'] = idx
+
+    return {'status': status,
             'dominant_side': side, 'total_frames': len(frames), 'missing_frames': missing,
             'analyzed_frames': analysed, 'low_visibility_frames': low_visibility_frames,
             'out_of_frame_frames': out_of_frame_frames,
             'short_motion_candidates': short_candidates,
             'spans': [{'start_frame': a, 'end_frame': b - 1} for a, b in spans],
             'warnings': warnings, 'reps': reps,
+            'bilateral_supplement_applied': bool(bilateral_supplement),
+            'supplemented_rep_count': supplemented_count,
             'warning': 'Partial: reps crossing missing pose frames may be missed; count is not complete.'
             if missing or analysed != len(frames) else 'Detection and quality remain unvalidated.'}
