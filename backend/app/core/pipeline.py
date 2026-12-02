@@ -66,7 +66,10 @@ def analyze_squat_video(video_path, *, camera_view, config=None, engine=None, ev
     pose = asdict(extraction)
     if not pose['frames'] or extraction.total_frames != len(pose['frames']):
         raise ValueError('No usable decoded frames or inconsistent extraction metadata')
-    bilateral_supplement = bool(config.get('rep_counter', {}).get('bilateral_supplement', False))
+    raw_supp = config.get('rep_counter', {}).get('bilateral_supplement', False)
+    if not isinstance(raw_supp, bool):
+        raise ValueError('Invalid squat config value: bilateral_supplement')
+    bilateral_supplement = raw_supp
     analysis = analyze_detected_spans(pose, **params, bilateral_supplement=bilateral_supplement)
     evaluation = evaluate_squat_analysis(analysis, config, camera_view=camera_view)
     evaluations = {item['rep_id']: item for item in evaluation['reps']}

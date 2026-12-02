@@ -4,6 +4,7 @@ Produces compact JPEG images showing the active side's skeleton, measured knee
 and trunk angles, and quality status warnings at each rep's bottom frame.
 """
 from pathlib import Path
+import math
 from typing import Any
 
 import cv2
@@ -18,8 +19,11 @@ def _draw_side_skeleton(image, landmarks: list[dict[str, Any]], side: str, color
     side_ids = {11, 13, 15, 23, 25, 27, 29, 31} if side == 'left' else {12, 14, 16, 24, 26, 28, 30, 32}
     points: dict[int, tuple[int, int]] = {}
     for lm in landmarks:
-        if lm.get('id') in side_ids and float(lm.get('visibility', 0.0)) > 0.3:
-            points[int(lm['id'])] = (int(float(lm['x']) * w), int(float(lm['y']) * h))
+        if lm.get('id') in side_ids:
+            x, y = float(lm.get('x', math.nan)), float(lm.get('y', math.nan))
+            vis = float(lm.get('visibility', 0.0))
+            if math.isfinite(x) and math.isfinite(y) and math.isfinite(vis) and vis > 0.3:
+                points[int(lm['id'])] = (int(x * w), int(y * h))
     for a, b in POSE_CONNECTIONS:
         if a in points and b in points:
             cv2.line(out, points[a], points[b], color, 3, cv2.LINE_AA)
