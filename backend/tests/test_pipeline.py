@@ -139,3 +139,13 @@ def test_pipeline_uses_configured_pose_model_path(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, 'PoseEngine', lambda model_path: seen.append(model_path) or FakeEngine())
     analyze_squat_video(video, camera_view='side_90deg')
     assert seen == [str(model)]
+
+
+def test_pipeline_includes_kinematics_series_with_null_on_missing_frames(tmp_path):
+    video = tmp_path / 'source.mp4'; video.write_bytes(b'stub')
+    result = analyze_squat_video(video, camera_view='side_90deg', engine=FakeEngine(missing=(20, 21)))
+    series = result['kinematics_series']
+    assert series['dominant_side'] in ('left', 'right')
+    assert len(series['time_s']) == len(series['knee_deg']) == len(series['trunk_deg']) > 0
+    assert series['knee_deg'][20] is None and series['trunk_deg'][20] is None
+    assert isinstance(series['knee_deg'][0], float)

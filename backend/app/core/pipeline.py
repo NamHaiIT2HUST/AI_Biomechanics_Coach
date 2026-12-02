@@ -13,8 +13,10 @@ from pathlib import Path
 from app.config import settings
 from app.core.evaluator import evaluate_squat, evaluate_squat_analysis
 from app.core.evidence import render_rep_bottom_snapshots
+from app.core.geometry import calculate_angle_2d, calculate_trunk_lean
 from app.core.partial_landmark_analysis import analyze_detected_spans
 from app.core.pose import PoseEngine
+from app.core.smoothing import smooth_signal_1d
 
 
 def load_squat_config(path=None):
@@ -46,6 +48,46 @@ def _parameters(config):
         raise ValueError('Squat config must define at least one rule')
     evaluate_squat({'bottom_frame': 0}, config, camera_view='unknown')
     return values
+
+
+def _build_kinematics_series(pose, dominant_side, spans, max_points=450):
+    """Build lightweight per-span smoothed knee/trunk trajectory for synced UI charting."""
+    frames = pose['frames']
+    n = len(frames)
+    fps = float(pose['fps'])
+    width, height = float(pose['width']), float(pose['height'])
+    knee_all: list[float | None] = [None] * n
+    trunk_all: list[float | None] = [None] * n
+
+    for span in spans:
+        lo, hi = int(span['start_frame']), int(span['end_frame'])
+        if hi - lo + 1 < 3:
+            continue
+        raw_k, raw_t = [], []
+        for idx in range(lo, hi + 1):
+            pts = {p.get('name'): p for p in frames[idx].get('landmarks', []) if isinstance(p, dict)}
+            coords = [
+                (float(pts[f'{dominant_side}_{j}']['x']) * width, float(pts[f'{dominant_side}_{j}']['y']) * height)
+                for j in ('shoulder', 'hip', 'knee', 'ankle')
+            ]
+            raw_k.append(calculate_angle_2d(*coords[1:]))
+            raw_t.append(calculate_trunk_lean(coords[0], coords[1]))
+        smooth_k = smooth_signal_1d(raw_k)
+        smooth_t = smooth_signal_1d(raw_t)
+        for offset, idx in enumerate(range(lo, hi + 1)):
+            knee_all[idx] = round(float(smooth_k[offset]), 2)
+            trunk_all[idx] = round(float(smooth_t[offset]), 2)
+
+    stride = max(1, n // max_points) if n > max_points else 1
+    indices = list(range(0, n, stride))
+    if indices and indices[-1] != n - 1:
+        indices.append(n - 1)
+    return {
+        'dominant_side': dominant_side,
+        'time_s': [round(i / fps, 3) for i in indices],
+        'knee_deg': [knee_all[i] for i in indices],
+        'trunk_deg': [trunk_all[i] for i in indices],
+    }
 
 
 def analyze_squat_video(video_path, *, camera_view, config=None, engine=None, evidence_dir=None):
@@ -121,7 +163,9 @@ def analyze_squat_video(video_path, *, camera_view, config=None, engine=None, ev
                    'count_mode': config.get('rep_counter', {}).get('mode', 'configured'),
                    'bilateral_supplement': bilateral_supplement,
                    'experimental': True},
-        'detected_rep_count': len(reps), 'reps': reps, 'warnings': warnings,
+        'detected_rep_count': len(reps), 'reps': reps,
+        'kinematics_series': _build_kinematics_series(pose, analysis['dominant_side'], analysis['spans']),
+        'warnings': warnings,
     }
 
 
