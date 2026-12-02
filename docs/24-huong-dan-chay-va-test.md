@@ -32,9 +32,9 @@ npm run dev
 ## Thử phân tích
 
 1. Mở `http://localhost:3000`, chọn video và góc quay. Góc do người dùng khai; hệ thống chưa tự xác minh.
-2. Chọn **Mặc định** (rep từ 1,0 giây) hoặc **Nhanh hơn** (0,8 giây, thử nghiệm). Nhanh hơn có thể đếm nhầm; so sánh với video gốc.
+2. Chọn **Mặc định** (rep từ 1,0 giây) hoặc **Nhanh hơn** (0,8 giây, thử nghiệm), và tùy chọn bật/tắt **Bổ sung rep hai bên (thử nghiệm)** (mặc định tắt). Nhanh hơn có thể đếm nhầm; bổ sung hai bên chỉ thêm rep rõ nét không chồng lấn từ bên còn lại khi cả hai bên đủ dữ liệu. Luôn so sánh với video gốc.
 3. Nhấn **Phân tích video** và chờ `Phân tích hoàn tất`. Tùy video và CPU, quá trình có thể mất thời gian; backend hiện xử lý lần lượt.
-4. Đối chiếu số rep, nhấn từng rep hoặc ứng viên ngắn để tua. Kết quả hiển thị thời gian hạ đến đáy, đứng lên từ đáy và thời gian gần đáy. Khoảng gần đáy có thể chồng lên hai pha còn lại, không cộng thêm vào tổng.
+4. Đối chiếu số rep, xem ảnh bằng chứng khung xương tại điểm đáy của từng rep, nhấn từng rep hoặc ứng viên ngắn để tua. Kết quả hiển thị thời gian hạ đến đáy, đứng lên từ đáy và thời gian gần đáy. Khoảng gần đáy có thể chồng lên hai pha còn lại, không cộng thêm vào tổng.
 5. Nhấn **Tải báo cáo JSON** để lưu số đo, mốc, chất lượng, cảnh báo và cấu hình. File không chứa video nhưng chứa dữ liệu chuyển động; cân nhắc trước khi chia sẻ.
 6. **Ẩn trên trình duyệt** chỉ xóa ID cục bộ khỏi trình duyệt. **Xóa video và kết quả** xóa dữ liệu tác vụ đã hoàn tất/thất bại khỏi backend sau khi xác nhận; hành động này không thể hoàn tác. Không xóa được tác vụ đang chạy.
 
