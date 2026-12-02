@@ -30,6 +30,7 @@ export default function Home() {
   const [connectionError, setConnectionError] = useState(false);
   const [restoring, setRestoring] = useState(true);
   const [selected, setSelected] = useState<number | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const requestRef = useRef(false);
@@ -80,6 +81,20 @@ export default function Home() {
     timer = setTimeout(poll, 1500);
     return () => { controller.abort(); clearTimeout(timer); };
   }, [job?.id, job?.status]);
+
+  const inFlight = uploading || job?.status === "queued" || job?.status === "processing";
+
+  useEffect(() => {
+    if (!inFlight) {
+      setElapsedSec(0);
+      return;
+    }
+    const started = Date.now();
+    const interval = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - started) / 1000));
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [inFlight, job?.id]);
 
   function chooseFile(next: File | null) {
     setError("");
@@ -143,6 +158,13 @@ export default function Home() {
   }
   const busy = restoring || uploading || deleting || job?.status === "queued" || job?.status === "processing";
   const result = job?.status === "completed" && !deleting ? job.result : null;
+  const activeStage = uploading ? 0 : job?.status === "queued" ? 0 : elapsedSec < 6 ? 1 : elapsedSec < 12 ? 2 : 3;
+  const stageLabels = [
+    "1. Tải & kiểm tra video",
+    "2. Trích xuất 33 khớp MediaPipe",
+    "3. Lọc tín hiệu & tách rep",
+    "4. Đánh giá & ảnh điểm đáy",
+  ];
 
   return <div className="shell">
     <aside className="sidebar">
@@ -175,10 +197,16 @@ export default function Home() {
             <p className="field-hint">Chỉ bổ sung các rep rõ nét từ bên còn lại khi cả hai bên đủ dữ liệu; vẫn cần đối chiếu với video.</p>
             <button className="primary" type="button" onClick={submit} disabled={!file || !!busy}>{restoring ? "Đang khôi phục tác vụ..." : uploading ? "Đang tải video lên..." : busy ? "Đang xử lý..." : "Phân tích video"}</button>
             {error && <p className="message error" role="alert">{error}</p>}
-            {job && <div className={`job-status ${job.status}`} role="status"><span className="status-dot"/><div><strong>{deleting ? "Đang xóa dữ liệu..." : statusText[job.status]}</strong><p>{job.status === "queued" ? "Video đã được đưa vào hàng đợi." : job.status === "processing" ? "Đang trích xuất chuyển động và đánh giá từng rep." : job.status === "failed" ? job.error === "interrupted" ? "Tác vụ bị gián đoạn do backend khởi động lại. Hãy tải lại video." : "Hãy kiểm tra backend và model pose, rồi thử lại." : "Bạn có thể xem kết quả bên cạnh."}</p>{connectionError && <p>Đang mất kết nối; hệ thống sẽ tự thử lại.</p>}{!busy && <div className="job-actions"><button type="button" className="forget" onClick={forgetLastAnalysis}>Ẩn trên trình duyệt</button><button type="button" className="forget delete-action" onClick={deleteAnalysis}>Xóa video và kết quả</button></div>}</div></div>}
+            {job && <div className={`job-status ${job.status}`} role="status"><span className="status-dot"/><div><strong>{deleting ? "Đang xóa dữ liệu..." : statusText[job.status]}{(job.status === "queued" || job.status === "processing") ? ` (${elapsedSec}s)` : ""}</strong><p>{job.status === "queued" ? "Video đã được đưa vào hàng đợi." : job.status === "processing" ? "Đang trích xuất chuyển động và đánh giá từng rep." : job.status === "failed" ? job.error === "interrupted" ? "Tác vụ bị gián đoạn do backend khởi động lại. Hãy tải lại video." : "Hãy kiểm tra backend và model pose, rồi thử lại." : "Bạn có thể xem kết quả bên cạnh."}</p>{connectionError && <p>Đang mất kết nối; hệ thống sẽ tự thử lại.</p>}{!busy && <div className="job-actions"><button type="button" className="forget" onClick={forgetLastAnalysis}>Ẩn trên trình duyệt</button><button type="button" className="forget delete-action" onClick={deleteAnalysis}>Xóa video và kết quả</button></div>}</div></div>}
           </section>
-          <section className="card results-card"><div className="card-heading"><div><span className="overline">KẾT QUẢ PHÂN TÍCH</span><h2>{result ? "Xem lại chuyển động" : "Góc nhìn của bạn"}</h2></div>{result ? <button type="button" className="export-result" onClick={exportResult}>Tải báo cáo JSON</button> : <span className="result-index">SQUAT</span>}</div>
-            {!result ? <div className="empty"><div className="empty-symbol" aria-hidden="true"><svg viewBox="0 0 150 150" fill="none"><circle cx="75" cy="75" r="63" stroke="currentColor" strokeDasharray="4 7"/><circle cx="75" cy="75" r="46" stroke="currentColor" opacity=".25"/><circle cx="72" cy="35" r="8" fill="currentColor"/><path d="M72 47 L64 70 L91 77 M64 70 L48 91 L31 99 M91 77 L96 101 L116 106 M66 57 L89 61 L105 52" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"/><circle cx="64" cy="70" r="5" fill="#d8f370"/><circle cx="91" cy="77" r="5" fill="#d8f370"/></svg></div><h3>Mỗi rep đều có câu chuyện.</h3><p>Tải video lên để xem các rep được phát hiện, số đo và thời điểm cần xem lại.</p><div className="empty-tags"><span>VIDEO GỐC</span><span>PHÂN ĐOẠN REP</span><span>GÓC CHUYỂN ĐỘNG</span></div></div> : <div className="results">
+          <section className="card results-card"><div className="card-heading"><div><span className="overline">KẾT QUẢ PHÂN TÍCH</span><h2>{result ? "Xem lại chuyển động" : inFlight ? "Đang xử lý video" : "Góc nhìn của bạn"}</h2></div>{result ? <button type="button" className="export-result" onClick={exportResult}>Tải báo cáo JSON</button> : <span className="result-index">{inFlight ? `${elapsedSec}s` : "SQUAT"}</span>}</div>
+            {inFlight ? <div className="processing-panel" aria-live="polite">
+              <div className="processing-hero"><div className="spinner-ring" aria-hidden="true" /><div><strong>{uploading ? "Đang tải video lên máy chủ..." : job?.status === "queued" ? "Video đã vào hàng đợi xử lý..." : "Đang chạy MediaPipe Pose & phân đoạn rep..."}</strong><p>Xử lý tuần tự trên CPU (~14 FPS). Video 6–20 giây thường mất 12–40 giây.</p></div><span className="elapsed-pill">Đã chạy {elapsedSec}s</span></div>
+              <div className="stage-list">{stageLabels.map((label, idx) => <div key={label} className={`stage-item ${idx < activeStage ? "done" : idx === activeStage ? "active" : ""}`}><span className="stage-dot" /><span>{label}</span></div>)}</div>
+              <div className="skeleton-shimmer skeleton-video" />
+              <div className="skeleton-meta"><div className="skeleton-shimmer skeleton-stat" /><div className="skeleton-shimmer skeleton-stat" /><div className="skeleton-shimmer skeleton-stat" /></div>
+              <div className="skeleton-shimmer skeleton-rep" />
+            </div> : !result ? <div className="empty"><div className="empty-symbol" aria-hidden="true"><svg viewBox="0 0 150 150" fill="none"><circle cx="75" cy="75" r="63" stroke="currentColor" strokeDasharray="4 7"/><circle cx="75" cy="75" r="46" stroke="currentColor" opacity=".25"/><circle cx="72" cy="35" r="8" fill="currentColor"/><path d="M72 47 L64 70 L91 77 M64 70 L48 91 L31 99 M91 77 L96 101 L116 106 M66 57 L89 61 L105 52" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"/><circle cx="64" cy="70" r="5" fill="#d8f370"/><circle cx="91" cy="77" r="5" fill="#d8f370"/></svg></div><h3>Mỗi rep đều có câu chuyện.</h3><p>Tải video lên để xem các rep được phát hiện, số đo và thời điểm cần xem lại.</p><div className="empty-tags"><span>VIDEO GỐC</span><span>PHÂN ĐOẠN REP</span><span>GÓC CHUYỂN ĐỘNG</span></div></div> : <div className="results">
               <div className="video-wrap"><video ref={videoRef} controls preload="metadata" src={`${API}/api/v1/analyses/${job?.id}/video`}>Trình duyệt không hỗ trợ phát video.</video></div>
               <div className="result-meta"><div><span>REP ĐƯỢC PHÁT HIỆN</span><strong>{result.detected_rep_count}</strong></div><div><span>THỜI LƯỢNG</span><strong>{fmt(result.video.duration_s, "s")}</strong></div><div><span>NHẬN DIỆN POSE</span><strong>{fmt(result.pose.detection_rate * 100, "%")}</strong></div></div>
               {result.config?.parameters?.min_duration_s !== undefined && <p className="field-hint result-mode">Ngưỡng thời lượng đã dùng: {fmt(result.config.parameters.min_duration_s, " giây")} {result.config.count_mode === "fast" ? "· chế độ nhanh thử nghiệm" : ""}{result.config.bilateral_supplement ? " · bật bổ sung hai bên (thử nghiệm)" : ""}</p>}
