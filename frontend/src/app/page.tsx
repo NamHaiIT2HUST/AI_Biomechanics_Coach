@@ -13,6 +13,31 @@ type Rule = {
   reason: string | null;
   evidence_frame: number;
 };
+type AdvancedMetrics = {
+  shin_angle_at_bottom_deg?: number | null;
+  trunk_shin_diff_deg?: number | null;
+  alignment_pattern?: "balanced" | "trunk_dominant" | "shin_dominant" | "insufficient_data";
+  peak_eccentric_vel_deg_s?: number | null;
+  peak_concentric_vel_deg_s?: number | null;
+  smoothness_score?: number | null;
+};
+type CoachingInsight = { focus: string; cue: string; drill: string };
+type SessionSummary = {
+  rep_count: number;
+  available: boolean;
+  mean_knee_depth_deg?: number | null;
+  knee_depth_cv_pct?: number | null;
+  trunk_lean_std_deg?: number | null;
+  tempo_cv_pct?: number | null;
+  concentric_vel_drop_pct?: number | null;
+  trunk_drift_first_to_last_deg?: number | null;
+  fatigue_indicator?: boolean;
+};
+type EstimatedView = {
+  estimated_view: "side_90deg" | "diagonal_45deg" | "front_0deg" | "unknown";
+  confidence: number;
+  advisory_only?: boolean;
+};
 type Rep = {
   rep_id: number;
   bottom_time_s: number;
@@ -28,12 +53,15 @@ type Rep = {
   source_side?: string;
   supplemented?: boolean;
   has_snapshot?: boolean;
+  advanced_metrics?: AdvancedMetrics;
+  coaching_insights?: CoachingInsight[];
   assessment: Rule[];
 };
 type Result = {
   outcome: "reps_detected" | "no_reps_detected" | "insufficient_data";
   detected_rep_count: number;
   reps: Rep[];
+  session_summary?: SessionSummary;
   kinematics_series?: KinematicsSeries;
   coverage: {
     status: "complete" | "partial";
@@ -44,7 +72,7 @@ type Result = {
   };
   config?: { count_mode?: string; bilateral_supplement?: boolean; parameters?: { min_duration_s?: number } };
   pose: { detection_rate: number; dominant_side?: string; supplemented_rep_count?: number };
-  video: { filename?: string; duration_s: number; fps: number; camera_view: string };
+  video: { filename?: string; duration_s: number; fps: number; camera_view: string; estimated_camera_view?: EstimatedView };
   warnings: (string | null)[];
 };
 type Job = { id: string; status: "queued" | "processing" | "completed" | "failed"; result: Result | null; error: string | null };
@@ -57,6 +85,18 @@ const cues: Record<string, string> = {
   excessive_trunk_lean: "Xem lại độ ngả thân tại điểm đáy; tư thế có thể khác nhau theo kiểu squat và tải.",
 };
 const ruleNames: Record<string, string> = { insufficient_depth: "Góc gối tại đáy", excessive_trunk_lean: "Độ ngả thân tại đáy" };
+const alignText: Record<string, string> = {
+  balanced: "Cân bằng thân–ống chân",
+  trunk_dominant: "Thiên về gập thân",
+  shin_dominant: "Thiên về đẩy gối",
+  insufficient_data: "Chưa đủ dữ liệu",
+};
+const viewNames: Record<string, string> = {
+  side_90deg: "Bên hông (90°)",
+  diagonal_45deg: "Góc chéo (~45°)",
+  front_0deg: "Chính diện (0°)",
+  unknown: "Chưa rõ",
+};
 const statusText = { queued: "Đang chờ xử lý", processing: "Đang phân tích video", completed: "Phân tích hoàn tất", failed: "Phân tích chưa thành công" };
 const fmt = (n: number | null | undefined, suffix = "") => (typeof n === "number" && Number.isFinite(n) ? `${n.toFixed(1)}${suffix}` : "—");
 const timecode = (n: number) => {
@@ -321,9 +361,29 @@ export default function Home() {
                   <div><span>REP</span><b>{result.detected_rep_count}</b></div>
                   <div><span>THỜI LƯỢNG</span><b>{fmt(result.video.duration_s, "s")}</b></div>
                   <div><span>POSE</span><b>{fmt(result.pose.detection_rate * 100, "%")}</b></div>
+                  {result.video.estimated_camera_view && result.video.estimated_camera_view.estimated_view !== "unknown" && (
+                    <div><span>GÓC ƯỚC LƯỢNG</span><b>{viewNames[result.video.estimated_camera_view.estimated_view]}</b></div>
+                  )}
                   <div><span>COVERAGE</span><b className={result.coverage.status === "complete" ? "kpi-ok" : "kpi-warn"}>{result.coverage.status === "complete" ? "Đầy đủ" : "Một phần"}</b></div>
                 </div>
               </div>
+
+              {result.session_summary?.available && (
+                <div className="consistency-strip">
+                  <div className="consistency-title">
+                    <span className="overline">ĐỘ ỔN ĐỊNH &amp; XU HƯỚNG MỎI (SET)</span>
+                    <span className={`mini-badge ${result.session_summary.fatigue_indicator ? "warn" : ""}`}>
+                      {result.session_summary.fatigue_indicator ? "Có dấu hiệu mỏi cuối set" : "Nhịp độ & tư thế ổn định"}
+                    </span>
+                  </div>
+                  <div className="consistency-kpis">
+                    <span>Biến thiên độ sâu (CV) <b>{fmt(result.session_summary.knee_depth_cv_pct, "%")}</b></span>
+                    <span>Giảm vận tốc đẩy <b>{fmt(result.session_summary.concentric_vel_drop_pct, "%")}</b></span>
+                    <span>Độ trôi ngả thân <b>{typeof result.session_summary.trunk_drift_first_to_last_deg === "number" ? `${result.session_summary.trunk_drift_first_to_last_deg > 0 ? "+" : ""}${result.session_summary.trunk_drift_first_to_last_deg.toFixed(1)}°` : "—"}</b></span>
+                    <span>Biến thiên Tempo (CV) <b>{fmt(result.session_summary.tempo_cv_pct, "%")}</b></span>
+                  </div>
+                </div>
+              )}
 
               {/* Two-Pane Studio Workspace */}
               <div className="studio-grid">
@@ -448,6 +508,26 @@ export default function Home() {
                           </div>
                         )}
 
+                        {activeRep.advanced_metrics && (
+                          <div className="adv-grid">
+                            <div>
+                              <span>THÂN – ỐNG CHÂN</span>
+                              <b>{activeRep.advanced_metrics.trunk_shin_diff_deg !== null && activeRep.advanced_metrics.trunk_shin_diff_deg !== undefined ? `${activeRep.advanced_metrics.trunk_shin_diff_deg > 0 ? "+" : ""}${activeRep.advanced_metrics.trunk_shin_diff_deg.toFixed(1)}°` : "—"}</b>
+                              <small>{alignText[activeRep.advanced_metrics.alignment_pattern || "insufficient_data"]}</small>
+                            </div>
+                            <div>
+                              <span>VẬN TỐC GÓC ĐỈNH</span>
+                              <b>{fmt(activeRep.advanced_metrics.peak_eccentric_vel_deg_s, "")} / {fmt(activeRep.advanced_metrics.peak_concentric_vel_deg_s, "")}</b>
+                              <small>Hạ / Đẩy (độ/giây)</small>
+                            </div>
+                            <div>
+                              <span>ĐỘ MƯỢT</span>
+                              <b>{fmt(activeRep.advanced_metrics.smoothness_score, "/100")}</b>
+                              <small>Chỉ số quỹ đạo</small>
+                            </div>
+                          </div>
+                        )}
+
                         <div className="rules">
                           {activeRep.assessment.map(rule => (
                             <div className="rule" key={rule.rule_id}>
@@ -463,6 +543,19 @@ export default function Home() {
                             </div>
                           ))}
                         </div>
+
+                        {!!activeRep.coaching_insights?.length && (
+                          <div className="coaching-box">
+                            <span className="overline">GỢI Ý CHỈNH SỬA &amp; BÀI TẬP BỔ TRỢ</span>
+                            {activeRep.coaching_insights.map(item => (
+                              <div className="coaching-item" key={item.focus}>
+                                <strong>{item.focus}</strong>
+                                <p><b>Khẩu lệnh:</b> {item.cue}</p>
+                                <p><b>Bài tập bổ trợ:</b> {item.drill}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </article>
                     </>
                   ) : (
@@ -475,6 +568,9 @@ export default function Home() {
 
                   {/* Compact Cautions & Short-motion candidates */}
                   <div className="caution-stack">
+                    {result.video.camera_view === "side_90deg" && result.video.estimated_camera_view && (result.video.estimated_camera_view.estimated_view === "front_0deg" || result.video.estimated_camera_view.estimated_view === "diagonal_45deg") && result.video.estimated_camera_view.confidence >= 0.6 && (
+                      <p className="message caution">Cảnh báo góc quay: Hệ thống ước lượng video đang ở góc <b>{viewNames[result.video.estimated_camera_view.estimated_view]}</b> (không phải bên hông 90°), số đo góc 2D có thể bị lệch.</p>
+                    )}
                     {!!result.pose.supplemented_rep_count && <p className="message caution">Đã bổ sung {result.pose.supplemented_rep_count} rep từ bên còn lại (thử nghiệm). Hãy kiểm tra trên video gốc.</p>}
                     {result.coverage.status === "partial" && <p className="message caution">Phân tích một phần ({result.coverage.missing_frames} frame thiếu/không hợp lệ).</p>}
                     {!!result.coverage.low_visibility_frames && <p className="message caution">Có {result.coverage.low_visibility_frames} frame khớp quan sát kém.</p>}
