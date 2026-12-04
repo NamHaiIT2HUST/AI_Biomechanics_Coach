@@ -11,6 +11,12 @@ from numbers import Real
 from pathlib import Path
 
 from app.config import settings
+from app.core.biomechanics_insights import (
+    build_coaching_insights,
+    compute_rep_advanced_metrics,
+    compute_session_consistency,
+    estimate_camera_view,
+)
 from app.core.evaluator import evaluate_squat, evaluate_squat_analysis
 from app.core.evidence import render_rep_bottom_snapshots
 from app.core.geometry import calculate_angle_2d, calculate_trunk_lean
@@ -126,10 +132,23 @@ def analyze_squat_video(video_path, *, camera_view, config=None, engine=None, ev
     for rep in analysis['reps']:
         entry = dict(rep)
         entry['assessment'] = evaluations[rep['rep_id']]['rules']
+        entry['advanced_metrics'] = compute_rep_advanced_metrics(pose, entry, default_side=analysis['dominant_side'])
+        entry['coaching_insights'] = build_coaching_insights(entry, camera_view=camera_view)
         if rep['rep_id'] in snapshots:
             entry['has_snapshot'] = True
         reps.append(entry)
+    estimated_view = estimate_camera_view(pose)
+    session_summary = compute_session_consistency(reps)
     warnings = [analysis['warning'], evaluation['warning']]
+    if (
+        camera_view == 'side_90deg'
+        and estimated_view['estimated_view'] in ('front_0deg', 'diagonal_45deg')
+        and estimated_view['confidence'] >= 0.6
+    ):
+        warnings.append(
+            f"Advisory: estimated camera view is {estimated_view['estimated_view']} "
+            f"(confidence {estimated_view['confidence']:.2f}), which may distort 2D side-view angles."
+        )
     if analysis.get('supplemented_rep_count', 0) > 0:
         warnings.append('Experimental bilateral supplement added reps from the secondary side; verify against video.')
     if camera_view != 'side_90deg':
@@ -149,7 +168,8 @@ def analyze_squat_video(video_path, *, camera_view, config=None, engine=None, ev
         'video': {'filename': video.name, 'fps': extraction.fps, 'width': extraction.width,
                   'height': extraction.height, 'decoded_frames': extraction.total_frames,
                   'duration_s': extraction.total_frames / extraction.fps,
-                  'camera_view': camera_view, 'camera_view_verification': 'user_supplied_unverified'},
+                  'camera_view': camera_view, 'camera_view_verification': 'user_supplied_unverified',
+                  'estimated_camera_view': estimated_view},
         'pose': {'detected_frames': extraction.detected_frames_count, 'detection_rate': extraction.detection_rate,
                  'dominant_side': analysis['dominant_side'],
                  'supplemented_rep_count': analysis.get('supplemented_rep_count', 0)},
@@ -164,6 +184,7 @@ def analyze_squat_video(video_path, *, camera_view, config=None, engine=None, ev
                    'bilateral_supplement': bilateral_supplement,
                    'experimental': True},
         'detected_rep_count': len(reps), 'reps': reps,
+        'session_summary': session_summary,
         'kinematics_series': _build_kinematics_series(pose, analysis['dominant_side'], analysis['spans']),
         'warnings': warnings,
     }
