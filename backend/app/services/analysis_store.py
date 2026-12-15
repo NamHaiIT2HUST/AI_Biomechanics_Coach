@@ -1,14 +1,21 @@
-"""SQLite-backed analysis jobs for a single local server process."""
+"""SQLite-backed storage for users, sessions, and squat analysis jobs."""
 from contextlib import contextmanager, closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import shutil
 import sqlite3
+from uuid import uuid4
+
+from app.services.auth import generate_session_token, hash_session_token
 
 
-def now():
+def now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _future_iso(days: int = 30) -> str:
+    return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
 
 
 class AnalysisStore:
@@ -21,57 +28,212 @@ class AnalysisStore:
         self.evidence_dir.mkdir(exist_ok=True)
         self.db_path = self.root / 'analyses.sqlite3'
         with self.connect() as conn:
+            conn.execute('''CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY,
+                email TEXT UNIQUE NOT NULL,
+                full_name TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
+                height_cm REAL,
+                fitness_level TEXT NOT NULL DEFAULT 'beginner',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )''')
+            conn.execute('''CREATE TABLE IF NOT EXISTS sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )''')
             conn.execute('''CREATE TABLE IF NOT EXISTS analyses (
-                id TEXT PRIMARY KEY, status TEXT NOT NULL, created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL, video_name TEXT NOT NULL, camera_view TEXT NOT NULL,
-                result TEXT, error TEXT)''')
+                id TEXT PRIMARY KEY,
+                status TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                video_name TEXT NOT NULL,
+                camera_view TEXT NOT NULL,
+                result TEXT,
+                error TEXT,
+                user_id TEXT,
+                original_filename TEXT
+            )''')
+            # Additive migration for existing databases created before auth support.
+            existing_cols = {
+                row['name'] for row in conn.execute('PRAGMA table_info(analyses)').fetchall()
+            }
+            if 'user_id' not in existing_cols:
+                conn.execute('ALTER TABLE analyses ADD COLUMN user_id TEXT')
+            if 'original_filename' not in existing_cols:
+                conn.execute('ALTER TABLE analyses ADD COLUMN original_filename TEXT')
+            conn.execute('CREATE INDEX IF NOT EXISTS idx_analyses_user_created ON analyses(user_id, created_at DESC)')
+            conn.execute('CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)')
 
     @contextmanager
     def connect(self):
         with closing(sqlite3.connect(self.db_path, timeout=30)) as conn:
             conn.row_factory = sqlite3.Row
+            conn.execute('PRAGMA foreign_keys = ON')
             with conn:
                 yield conn
 
+    # ── Users & Sessions ────────────────────────────────────────────────────
+    def create_user(
+        self,
+        *,
+        email: str,
+        full_name: str,
+        password_hash: str,
+        height_cm: float | None = None,
+        fitness_level: str = 'beginner',
+    ) -> dict:
+        user_id = str(uuid4())
+        ts = now()
+        with self.connect() as conn:
+            conn.execute(
+                '''INSERT INTO users (id, email, full_name, password_hash, height_cm, fitness_level, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
+                (user_id, email, full_name, password_hash, height_cm, fitness_level, ts, ts),
+            )
+            row = conn.execute('SELECT * FROM users WHERE id=?', (user_id,)).fetchone()
+        return dict(row)
+
+    def get_user_by_email(self, email: str) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute('SELECT * FROM users WHERE email=?', (email,)).fetchone()
+        return dict(row) if row is not None else None
+
+    def get_user_by_id(self, user_id: str) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute('SELECT * FROM users WHERE id=?', (user_id,)).fetchone()
+        return dict(row) if row is not None else None
+
+    def update_user_profile(
+        self,
+        user_id: str,
+        *,
+        full_name: str | None = None,
+        height_cm: float | None = None,
+        fitness_level: str | None = None,
+    ) -> dict | None:
+        current = self.get_user_by_id(user_id)
+        if current is None:
+            return None
+        new_name = full_name if full_name is not None else current['full_name']
+        new_height = height_cm if height_cm is not None else current['height_cm']
+        new_level = fitness_level if fitness_level is not None else current['fitness_level']
+        with self.connect() as conn:
+            conn.execute(
+                'UPDATE users SET full_name=?, height_cm=?, fitness_level=?, updated_at=? WHERE id=?',
+                (new_name, new_height, new_level, now(), user_id),
+            )
+            row = conn.execute('SELECT * FROM users WHERE id=?', (user_id,)).fetchone()
+        return dict(row) if row is not None else None
+
+    def create_session(self, user_id: str, ttl_days: int = 30) -> str:
+        raw_token, token_hash = generate_session_token()
+        ts = now()
+        exp = _future_iso(ttl_days)
+        with self.connect() as conn:
+            conn.execute(
+                'INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
+                (token_hash, user_id, ts, exp),
+            )
+        return raw_token
+
+    def get_user_by_session_token(self, raw_token: str) -> dict | None:
+        if not raw_token:
+            return None
+        token_hash = hash_session_token(raw_token)
+        current_time = now()
+        with self.connect() as conn:
+            row = conn.execute(
+                '''SELECT u.*
+                   FROM sessions s
+                   JOIN users u ON u.id = s.user_id
+                   WHERE s.token_hash = ? AND s.expires_at > ?''',
+                (token_hash, current_time),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def delete_session(self, raw_token: str) -> None:
+        if not raw_token:
+            return
+        token_hash = hash_session_token(raw_token)
+        with self.connect() as conn:
+            conn.execute('DELETE FROM sessions WHERE token_hash=?', (token_hash,))
+
+    # ── Analyses ────────────────────────────────────────────────────────────
     def mark_interrupted(self):
         with self.connect() as conn:
-            conn.execute("UPDATE analyses SET status='failed', updated_at=?, error=? WHERE status IN ('queued','processing')",
-                         (now(), 'interrupted'))
+            conn.execute(
+                "UPDATE analyses SET status='failed', updated_at=?, error=? WHERE status IN ('queued','processing')",
+                (now(), 'interrupted'),
+            )
 
-    def create(self, analysis_id, video_name, camera_view):
+    def create(
+        self,
+        analysis_id: str,
+        video_name: str,
+        camera_view: str,
+        *,
+        user_id: str | None = None,
+        original_filename: str | None = None,
+    ):
         timestamp = now()
         with self.connect() as conn:
-            conn.execute('INSERT INTO analyses VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                         (analysis_id, 'queued', timestamp, timestamp, video_name, camera_view, None, None))
+            conn.execute(
+                '''INSERT INTO analyses
+                   (id, status, created_at, updated_at, video_name, camera_view, result, error, user_id, original_filename)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                (analysis_id, 'queued', timestamp, timestamp, video_name, camera_view, None, None, user_id, original_filename),
+            )
 
-    def get(self, analysis_id):
-        with self.connect() as conn:
-            row = conn.execute('SELECT * FROM analyses WHERE id=?', (analysis_id,)).fetchone()
-        if row is None:
-            return None
+    def _hydrate(self, row) -> dict:
         data = dict(row)
         if data['result'] is not None:
             data['result'] = json.loads(data['result'])
         return data
 
-    def start(self, analysis_id):
+    def get(self, analysis_id: str) -> dict | None:
         with self.connect() as conn:
-            updated = conn.execute("UPDATE analyses SET status='processing', updated_at=? WHERE id=? AND status='queued'",
-                                   (now(), analysis_id))
+            row = conn.execute('SELECT * FROM analyses WHERE id=?', (analysis_id,)).fetchone()
+        if row is None:
+            return None
+        return self._hydrate(row)
+
+    def list_by_user(self, user_id: str, *, limit: int = 50) -> list[dict]:
+        safe_limit = max(1, min(int(limit), 200))
+        with self.connect() as conn:
+            rows = conn.execute(
+                'SELECT * FROM analyses WHERE user_id=? ORDER BY created_at DESC LIMIT ?',
+                (user_id, safe_limit),
+            ).fetchall()
+        return [self._hydrate(row) for row in rows]
+
+    def start(self, analysis_id: str) -> bool:
+        with self.connect() as conn:
+            updated = conn.execute(
+                "UPDATE analyses SET status='processing', updated_at=? WHERE id=? AND status='queued'",
+                (now(), analysis_id),
+            )
             return updated.rowcount == 1
 
-    def finish(self, analysis_id, result):
+    def finish(self, analysis_id: str, result):
         payload = json.dumps(result, ensure_ascii=False, allow_nan=False)
         with self.connect() as conn:
-            conn.execute("UPDATE analyses SET status='completed', updated_at=?, result=?, error=NULL WHERE id=? AND status='processing'",
-                         (now(), payload, analysis_id))
+            conn.execute(
+                "UPDATE analyses SET status='completed', updated_at=?, result=?, error=NULL WHERE id=? AND status='processing'",
+                (now(), payload, analysis_id),
+            )
 
-    def fail(self, analysis_id, error):
+    def fail(self, analysis_id: str, error: str):
         with self.connect() as conn:
-            conn.execute("UPDATE analyses SET status='failed', updated_at=?, result=NULL, error=? WHERE id=? AND status IN ('queued','processing')",
-                         (now(), error, analysis_id))
+            conn.execute(
+                "UPDATE analyses SET status='failed', updated_at=?, result=NULL, error=? WHERE id=? AND status IN ('queued','processing')",
+                (now(), error, analysis_id),
+            )
 
-    def delete_terminal(self, analysis_id):
+    def delete_terminal(self, analysis_id: str) -> str:
         """Remove a terminal job and its video; serialize with job transitions."""
         with self.connect() as conn:
             conn.execute('BEGIN IMMEDIATE')

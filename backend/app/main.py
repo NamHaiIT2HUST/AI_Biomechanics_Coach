@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.analyses import router
+from app.api.auth import router as auth_router
 from app.config import settings
 from app.core.pipeline import analyze_squat_video
 from app.services.analysis_store import AnalysisStore
@@ -30,7 +31,8 @@ def create_app(*, storage_dir: Path | None = None, runner=None, max_upload_bytes
     app = FastAPI(title=settings.APP_NAME, version=settings.APP_VERSION,
                   description='Hệ thống phân tích video động tác gym.', lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:3000', 'http://127.0.0.1:3000'],
-                       allow_credentials=True, allow_methods=['GET', 'POST', 'DELETE'], allow_headers=['*'])
+                       allow_credentials=True, allow_methods=['GET', 'POST', 'PATCH', 'DELETE'], allow_headers=['*'])
+    app.include_router(auth_router)
     app.include_router(router)
 
     @app.get('/')

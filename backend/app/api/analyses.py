@@ -1,5 +1,4 @@
-"""Squat video analysis endpoints."""
-from concurrent.futures import ThreadPoolExecutor
+"""Squat video analysis, user history, and dashboard summary endpoints."""
 import inspect
 import logging
 import math
@@ -8,11 +7,12 @@ from typing import Any, Literal
 from uuid import UUID, uuid4
 
 import cv2
-from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from app.api.auth import get_optional_user, require_user
 from app.core.pipeline import load_squat_config
 
 logger = logging.getLogger(__name__)
@@ -26,12 +26,123 @@ class AnalysisResponse(BaseModel):
     status: JobStatus
     created_at: str
     updated_at: str
+    original_filename: str | None = None
+    camera_view: str | None = None
     result: dict[str, Any] | None = None
     error: str | None = None
 
 
+class AnalysisSummaryItem(BaseModel):
+    id: UUID
+    status: JobStatus
+    created_at: str
+    updated_at: str
+    camera_view: str
+    original_filename: str | None = None
+    outcome: str | None = None
+    detected_rep_count: int = 0
+    duration_s: float | None = None
+    mean_knee_depth_deg: float | None = None
+    mean_trunk_lean_deg: float | None = None
+    knee_depth_cv_pct: float | None = None
+    smoothness_avg: float | None = None
+    fatigue_indicator: bool = False
+    findings_count: int = 0
+    error: str | None = None
+
+
+class AnalysisListResponse(BaseModel):
+    items: list[AnalysisSummaryItem]
+    total: int
+
+
+class TrendPoint(BaseModel):
+    id: UUID
+    created_at: str
+    label: str
+    rep_count: int
+    mean_knee_depth_deg: float | None = None
+    mean_trunk_lean_deg: float | None = None
+    smoothness_avg: float | None = None
+    fatigue_indicator: bool = False
+
+
+class DashboardSummaryResponse(BaseModel):
+    total_sessions: int
+    completed_sessions: int
+    total_reps: int
+    avg_knee_depth_deg: float | None = None
+    avg_trunk_lean_deg: float | None = None
+    avg_smoothness_score: float | None = None
+    fatigue_sessions: int = 0
+    recent_trend: list[TrendPoint]
+
+
 def response(row):
     return AnalysisResponse(**row)
+
+
+def _check_access(row: dict, request: Request, *, allow_query_token: bool = False):
+    """Enforce ownership if the analysis belongs to a registered user."""
+    owner_id = row.get('user_id')
+    if owner_id is None:
+        return
+    user = get_optional_user(request, allow_query=allow_query_token)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail='Vui lòng đăng nhập để xem phiên phân tích này.',
+            headers={'WWW-Authenticate': 'Bearer'},
+        )
+    if user['id'] != owner_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Bạn không có quyền truy cập phiên phân tích này.')
+
+
+def _summarize_row(row: dict) -> AnalysisSummaryItem:
+    res = row.get('result') or {}
+    reps = res.get('reps') or []
+    session_summary = res.get('session_summary') or {}
+    video_info = res.get('video') or {}
+
+    knee_vals = [r['min_knee_angle'] for r in reps if r.get('min_knee_angle') is not None]
+    trunk_vals = [r['trunk_lean_at_bottom'] for r in reps if r.get('trunk_lean_at_bottom') is not None]
+    smooth_vals = [
+        (r.get('advanced_metrics') or {}).get('smoothness_score')
+        for r in reps
+        if (r.get('advanced_metrics') or {}).get('smoothness_score') is not None
+    ]
+
+    mean_knee = session_summary.get('mean_knee_depth_deg')
+    if mean_knee is None and knee_vals:
+        mean_knee = round(sum(knee_vals) / len(knee_vals), 1)
+    mean_trunk = round(sum(trunk_vals) / len(trunk_vals), 1) if trunk_vals else None
+    smooth_avg = round(sum(smooth_vals) / len(smooth_vals), 1) if smooth_vals else None
+
+    findings_count = sum(
+        1
+        for rep in reps
+        for rule in (rep.get('assessment') or [])
+        if rule.get('status') == 'finding'
+    )
+
+    return AnalysisSummaryItem(
+        id=row['id'],
+        status=row['status'],
+        created_at=row['created_at'],
+        updated_at=row['updated_at'],
+        camera_view=row['camera_view'],
+        original_filename=row.get('original_filename') or video_info.get('filename'),
+        outcome=res.get('outcome'),
+        detected_rep_count=int(res.get('detected_rep_count') or 0),
+        duration_s=video_info.get('duration_s'),
+        mean_knee_depth_deg=mean_knee,
+        mean_trunk_lean_deg=mean_trunk,
+        knee_depth_cv_pct=session_summary.get('knee_depth_cv_pct'),
+        smoothness_avg=smooth_avg,
+        fatigue_indicator=bool(session_summary.get('fatigue_indicator', False)),
+        findings_count=findings_count,
+        error=row.get('error'),
+    )
 
 
 def check_video(path: Path):
@@ -80,6 +191,55 @@ def get_exercises():
     return {'exercises': [{'id': config['id'], 'name': config['name'], 'camera': config['camera']}]}
 
 
+@router.get('/analyses', response_model=AnalysisListResponse)
+def list_analyses(request: Request, limit: int = Query(default=50, ge=1, le=200)):
+    user = require_user(request)
+    rows = request.app.state.analysis_store.list_by_user(user['id'], limit=limit)
+    items = [_summarize_row(row) for row in rows]
+    return AnalysisListResponse(items=items, total=len(items))
+
+
+@router.get('/dashboard/summary', response_model=DashboardSummaryResponse)
+def get_dashboard_summary(request: Request):
+    user = require_user(request)
+    rows = request.app.state.analysis_store.list_by_user(user['id'], limit=100)
+    summaries = [_summarize_row(row) for row in rows]
+    completed = [item for item in summaries if item.status == 'completed']
+
+    total_reps = sum(item.detected_rep_count for item in completed)
+    knee_vals = [item.mean_knee_depth_deg for item in completed if item.mean_knee_depth_deg is not None]
+    trunk_vals = [item.mean_trunk_lean_deg for item in completed if item.mean_trunk_lean_deg is not None]
+    smooth_vals = [item.smoothness_avg for item in completed if item.smoothness_avg is not None]
+    fatigue_sessions = sum(1 for item in completed if item.fatigue_indicator)
+
+    # Chronological order for progress chart (up to 12 most recent completed sessions)
+    recent_completed = list(reversed(completed[:12]))
+    trend = [
+        TrendPoint(
+            id=item.id,
+            created_at=item.created_at,
+            label=item.original_filename or f'Buổi #{idx + 1}',
+            rep_count=item.detected_rep_count,
+            mean_knee_depth_deg=item.mean_knee_depth_deg,
+            mean_trunk_lean_deg=item.mean_trunk_lean_deg,
+            smoothness_avg=item.smoothness_avg,
+            fatigue_indicator=item.fatigue_indicator,
+        )
+        for idx, item in enumerate(recent_completed)
+    ]
+
+    return DashboardSummaryResponse(
+        total_sessions=len(summaries),
+        completed_sessions=len(completed),
+        total_reps=total_reps,
+        avg_knee_depth_deg=round(sum(knee_vals) / len(knee_vals), 1) if knee_vals else None,
+        avg_trunk_lean_deg=round(sum(trunk_vals) / len(trunk_vals), 1) if trunk_vals else None,
+        avg_smoothness_score=round(sum(smooth_vals) / len(smooth_vals), 1) if smooth_vals else None,
+        fatigue_sessions=fatigue_sessions,
+        recent_trend=trend,
+    )
+
+
 @router.post('/analyses', response_model=AnalysisResponse, status_code=status.HTTP_202_ACCEPTED)
 async def create_analysis(
     request: Request,
@@ -89,10 +249,12 @@ async def create_analysis(
     count_mode: Literal['standard', 'fast'] = Form('standard'),
     bilateral_supplement: bool = Form(False),
 ):
+    original_name = Path(file.filename or '').name or None
     extension = Path(file.filename or '').suffix.lower()
     if extension not in ('.mp4', '.mov'):
         await file.close()
         raise HTTPException(status_code=415, detail='Only MP4 or MOV videos are supported.')
+    user = get_optional_user(request)
     store = request.app.state.analysis_store
     analysis_id = str(uuid4())
     video_name = analysis_id + extension
@@ -121,7 +283,13 @@ async def create_analysis(
             owns_target = True
         temporary.replace(target)
         owns_temporary = False
-        store.create(analysis_id, video_name, camera_view)
+        store.create(
+            analysis_id,
+            video_name,
+            camera_view,
+            user_id=user['id'] if user else None,
+            original_filename=original_name,
+        )
         stored = True
         try:
             request.app.state.analysis_executor.submit(
@@ -145,13 +313,19 @@ def get_analysis(analysis_id: UUID, request: Request):
     row = request.app.state.analysis_store.get(str(analysis_id))
     if row is None:
         raise HTTPException(status_code=404, detail='Analysis not found.')
+    _check_access(row, request)
     return response(row)
 
 
 @router.delete('/analyses/{analysis_id}', status_code=status.HTTP_204_NO_CONTENT)
 def delete_analysis(analysis_id: UUID, request: Request):
+    store = request.app.state.analysis_store
+    row = store.get(str(analysis_id))
+    if row is None:
+        raise HTTPException(status_code=404, detail='Analysis not found.')
+    _check_access(row, request)
     try:
-        outcome = request.app.state.analysis_store.delete_terminal(str(analysis_id))
+        outcome = store.delete_terminal(str(analysis_id))
     except (OSError, ValueError):
         logger.exception('Could not delete analysis %s', analysis_id)
         raise HTTPException(status_code=503, detail='Could not remove analysis video; try again after closing it.')
@@ -168,6 +342,7 @@ def get_video(analysis_id: UUID, request: Request):
     row = store.get(str(analysis_id))
     if row is None:
         raise HTTPException(status_code=404, detail='Analysis not found.')
+    _check_access(row, request, allow_query_token=True)
     path = store.video_dir / row['video_name']
     if not path.is_file():
         raise HTTPException(status_code=404, detail='Video not found.')
@@ -183,6 +358,7 @@ def get_rep_snapshot(analysis_id: UUID, rep_id: int, request: Request):
     row = store.get(str(analysis_id))
     if row is None:
         raise HTTPException(status_code=404, detail='Analysis not found.')
+    _check_access(row, request, allow_query_token=True)
     path = store.evidence_dir / str(analysis_id) / f'rep_{rep_id:02d}.jpg'
     if not path.is_file():
         raise HTTPException(status_code=404, detail='Snapshot not found.')

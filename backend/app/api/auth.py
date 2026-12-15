@@ -1,0 +1,162 @@
+"""User authentication and profile endpoints."""
+import sqlite3
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Request, Response, status
+from pydantic import BaseModel, Field
+
+from app.services.auth import hash_password, normalize_email, verify_password
+
+router = APIRouter(prefix='/api/v1/auth', tags=['auth'])
+FitnessLevel = Literal['beginner', 'intermediate', 'advanced']
+
+
+class UserPublic(BaseModel):
+    id: str
+    email: str
+    full_name: str
+    height_cm: float | None = None
+    fitness_level: FitnessLevel = 'beginner'
+    created_at: str
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: Literal['bearer'] = 'bearer'
+    user: UserPublic
+
+
+class RegisterRequest(BaseModel):
+    email: str
+    password: str
+    full_name: str = Field(min_length=1, max_length=100)
+    height_cm: float | None = Field(default=None, ge=100.0, le=250.0)
+    fitness_level: FitnessLevel = 'beginner'
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class UpdateProfileRequest(BaseModel):
+    full_name: str | None = Field(default=None, min_length=1, max_length=100)
+    height_cm: float | None = Field(default=None, ge=100.0, le=250.0)
+    fitness_level: FitnessLevel | None = None
+
+
+def to_user_public(row: dict) -> UserPublic:
+    return UserPublic(
+        id=row['id'],
+        email=row['email'],
+        full_name=row['full_name'],
+        height_cm=row.get('height_cm'),
+        fitness_level=row.get('fitness_level') or 'beginner',
+        created_at=row['created_at'],
+    )
+
+
+def extract_token(request: Request, *, allow_query: bool = False) -> str | None:
+    auth_header = request.headers.get('authorization') or ''
+    if auth_header.lower().startswith('bearer '):
+        token = auth_header[7:].strip()
+        if token:
+            return token
+    if allow_query:
+        query_token = (request.query_params.get('token') or '').strip()
+        if query_token:
+            return query_token
+    return None
+
+
+def get_optional_user(request: Request, *, allow_query: bool = False) -> dict | None:
+    token = extract_token(request, allow_query=allow_query)
+    if not token:
+        return None
+    return request.app.state.analysis_store.get_user_by_session_token(token)
+
+
+def require_user(request: Request) -> dict:
+    user = get_optional_user(request)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail='Vui lòng đăng nhập để tiếp tục.',
+            headers={'WWW-Authenticate': 'Bearer'},
+        )
+    return user
+
+
+@router.post('/register', response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+def register(payload: RegisterRequest, request: Request):
+    try:
+        email = normalize_email(payload.email)
+        pw_hash = hash_password(payload.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    full_name = payload.full_name.strip()
+    if not full_name:
+        raise HTTPException(status_code=422, detail='Họ và tên không được để trống.')
+
+    store = request.app.state.analysis_store
+    if store.get_user_by_email(email) is not None:
+        raise HTTPException(status_code=409, detail='Email này đã được đăng ký.')
+
+    try:
+        user = store.create_user(
+            email=email,
+            full_name=full_name,
+            password_hash=pw_hash,
+            height_cm=payload.height_cm,
+            fitness_level=payload.fitness_level,
+        )
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail='Email này đã được đăng ký.') from exc
+
+    token = store.create_session(user['id'])
+    return AuthResponse(access_token=token, user=to_user_public(user))
+
+
+@router.post('/login', response_model=AuthResponse)
+def login(payload: LoginRequest, request: Request):
+    try:
+        email = normalize_email(payload.email)
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail='Email hoặc mật khẩu không đúng.') from exc
+
+    store = request.app.state.analysis_store
+    user = store.get_user_by_email(email)
+    if user is None or not verify_password(payload.password, user['password_hash']):
+        raise HTTPException(status_code=401, detail='Email hoặc mật khẩu không đúng.')
+
+    token = store.create_session(user['id'])
+    return AuthResponse(access_token=token, user=to_user_public(user))
+
+
+@router.post('/logout', status_code=status.HTTP_204_NO_CONTENT)
+def logout(request: Request):
+    token = extract_token(request)
+    if token:
+        request.app.state.analysis_store.delete_session(token)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get('/me', response_model=UserPublic)
+def get_me(request: Request):
+    return to_user_public(require_user(request))
+
+
+@router.patch('/me', response_model=UserPublic)
+def update_me(payload: UpdateProfileRequest, request: Request):
+    user = require_user(request)
+    cleaned_name = payload.full_name.strip() if payload.full_name is not None else None
+    if cleaned_name is not None and not cleaned_name:
+        raise HTTPException(status_code=422, detail='Họ và tên không được để trống.')
+    updated = request.app.state.analysis_store.update_user_profile(
+        user['id'],
+        full_name=cleaned_name,
+        height_cm=payload.height_cm,
+        fitness_level=payload.fitness_level,
+    )
+    return to_user_public(updated)
