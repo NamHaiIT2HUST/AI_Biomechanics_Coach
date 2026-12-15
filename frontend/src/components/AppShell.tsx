@@ -1,0 +1,130 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { fetchCurrentUser, fitnessLevelLabels, logoutUser, type User } from "../lib/auth";
+
+type AppShellProps = {
+  breadcrumb: string;
+  topActions?: ReactNode;
+  contentClassName?: string;
+  children: (ctx: { user: User; setUser: (u: User) => void }) => ReactNode;
+};
+
+export function AppShell({ breadcrumb, topActions, contentClassName, children }: AppShellProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [user, setUser] = useState<User | null>(null);
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    fetchCurrentUser().then((u) => {
+      if (!active) return;
+      if (!u) {
+        router.replace(`/login?next=${encodeURIComponent(pathname || "/dashboard")}`);
+        return;
+      }
+      setUser(u);
+      setChecking(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [router, pathname]);
+
+  async function handleLogout() {
+    await logoutUser();
+    router.push("/");
+  }
+
+  if (checking || !user) {
+    return (
+      <div className="auth-loading-screen">
+        <div className="spinner-ring" />
+        <p>Đang xác thực phiên làm việc...</p>
+      </div>
+    );
+  }
+
+  const initials = user.full_name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(-2)
+    .map((part) => part[0]?.toUpperCase() || "")
+    .join("");
+
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <Link href="/" className="brand brand-link">
+          <div className="brand-mark">
+            B<span>•</span>
+          </div>
+          <div>
+            <strong>BIOMECHANICS</strong>
+            <small>COACH / PROJECT 3</small>
+          </div>
+        </Link>
+
+        <div className="side-label">HỆ THỐNG THEO DÕI</div>
+        <Link href="/dashboard" className={`nav-btn ${pathname === "/dashboard" ? "nav-active" : ""}`}>
+          <span className="nav-icon">◫</span>
+          Tổng quan &amp; Tiến độ
+          {pathname === "/dashboard" && <span className="nav-dot" />}
+        </Link>
+        <Link href="/studio" className={`nav-btn ${pathname === "/studio" ? "nav-active" : ""}`}>
+          <span className="nav-icon">▶</span>
+          Studio phân tích
+          {pathname === "/studio" && <span className="nav-dot" />}
+        </Link>
+        <Link href="/" className="nav-btn">
+          <span className="nav-icon">⌂</span>
+          Trang giới thiệu
+        </Link>
+
+        <div className="side-bottom">
+          <div className="side-user-card">
+            <div className="side-avatar">{initials || "U"}</div>
+            <div className="side-user-meta">
+              <strong>{user.full_name}</strong>
+              <small>{fitnessLevelLabels[user.fitness_level]}</small>
+            </div>
+          </div>
+          <button type="button" className="side-logout-btn" onClick={handleLogout}>
+            Đăng xuất
+          </button>
+          <div className="side-line" />
+          <div className="side-badge">SOICT • HUST</div>
+          <p>Phân tích động học squat có đối chiếu từng khung hình.</p>
+        </div>
+      </aside>
+
+      <main>
+        <header className="topbar">
+          <div>
+            WORKSPACE <b>/</b> {breadcrumb}
+          </div>
+          <div className="top-actions">
+            {topActions}
+            <div className="top-right">
+              <i />
+              {user.full_name}
+            </div>
+          </div>
+        </header>
+
+        <div className={`content ${contentClassName || ""}`}>
+          {children({ user, setUser })}
+          <footer>
+            <span>
+              BIOMECHANICS COACH <b>•</b> PROJECT 3
+            </span>
+            <span>Dữ liệu tài khoản và video được lưu cục bộ trên máy chủ backend (SQLite).</span>
+          </footer>
+        </div>
+      </main>
+    </div>
+  );
+}
