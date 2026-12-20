@@ -7,9 +7,13 @@ DATA_DIR = PROJECT_ROOT / 'data'
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file='.env', extra='ignore')
+    model_config = SettingsConfigDict(
+        env_file=(PROJECT_ROOT / '.env', BACKEND_DIR / '.env'),
+        env_file_encoding='utf-8',
+        extra='ignore',
+    )
     APP_NAME: str = 'AI Biomechanics Coach API'
-    APP_VERSION: str = '0.1.0'
+    APP_VERSION: str = '0.2.0'
     DEBUG: bool = True
     DATA_PATH: Path = DATA_DIR
     RAW_VIDEO_DIR: Path = DATA_DIR / 'raw'
@@ -19,6 +23,15 @@ class Settings(BaseSettings):
     MODEL_PATH: Path = PROJECT_ROOT / 'ai' / 'models' / 'pretrained' / 'pose_landmarker_heavy.task'
     ANALYSES_DIR: Path = DATA_DIR / 'outputs' / 'analyses'
     MAX_UPLOAD_BYTES: int = 100 * 1024 * 1024
+
+    # AI Coach Agent settings (Gemini for dev/testing, OpenAI for demo, offline fallback)
+    AI_COACH_PROVIDER: str = 'auto'
+    GEMINI_API_KEY: str = ''
+    GEMINI_API_KEY_FALLBACK: str = ''
+    GEMINI_MODEL: str = 'gemini-3.1-flash-lite'
+    OPENAI_API_KEY: str = ''
+    OPENAI_MODEL: str = 'gpt-4o-mini'
+    AI_COACH_TIMEOUT_S: float = 25.0
 
 
 settings = Settings()

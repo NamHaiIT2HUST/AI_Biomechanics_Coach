@@ -67,6 +67,17 @@ class AnalysisStore:
                 conn.execute('ALTER TABLE analyses ADD COLUMN original_filename TEXT')
             conn.execute('CREATE INDEX IF NOT EXISTS idx_analyses_user_created ON analyses(user_id, created_at DESC)')
             conn.execute('CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)')
+            conn.execute('''CREATE TABLE IF NOT EXISTS chat_messages (
+                id TEXT PRIMARY KEY,
+                analysis_id TEXT NOT NULL,
+                user_id TEXT,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                provider TEXT NOT NULL DEFAULT 'offline',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (analysis_id) REFERENCES analyses(id) ON DELETE CASCADE
+            )''')
+            conn.execute('CREATE INDEX IF NOT EXISTS idx_chat_analysis_created ON chat_messages(analysis_id, created_at ASC)')
 
     @contextmanager
     def connect(self):
@@ -251,3 +262,33 @@ class AnalysisStore:
                 shutil.rmtree(rep_evidence)
             conn.execute('DELETE FROM analyses WHERE id=?', (analysis_id,))
             return 'deleted'
+
+    # ── AI Coach Chat Messages ──────────────────────────────────────────────
+    def add_chat_message(
+        self,
+        *,
+        analysis_id: str,
+        role: str,
+        content: str,
+        provider: str = 'offline',
+        user_id: str | None = None,
+    ) -> dict:
+        msg_id = str(uuid4())
+        ts = now()
+        with self.connect() as conn:
+            conn.execute(
+                '''INSERT INTO chat_messages (id, analysis_id, user_id, role, content, provider, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)''',
+                (msg_id, analysis_id, user_id, role, content, provider, ts),
+            )
+            row = conn.execute('SELECT * FROM chat_messages WHERE id=?', (msg_id,)).fetchone()
+        return dict(row)
+
+    def list_chat_messages(self, analysis_id: str, *, limit: int = 100) -> list[dict]:
+        safe_limit = max(1, min(int(limit), 200))
+        with self.connect() as conn:
+            rows = conn.execute(
+                'SELECT * FROM chat_messages WHERE analysis_id=? ORDER BY created_at ASC LIMIT ?',
+                (analysis_id, safe_limit),
+            ).fetchall()
+        return [dict(row) for row in rows]

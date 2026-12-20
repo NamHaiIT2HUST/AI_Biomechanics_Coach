@@ -1,0 +1,131 @@
+"""AI Biomechanics Coach Agent endpoints (summary + grounded chat per analysis)."""
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Request, status
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+
+from app.api.analyses import _check_access
+from app.api.auth import get_optional_user
+from app.services.coach_agent import QUICK_PROMPTS, generate_coach_reply
+
+router = APIRouter(prefix='/api/v1/analyses', tags=['coach'])
+
+
+class ChatMessageResponse(BaseModel):
+    id: str
+    analysis_id: str
+    role: Literal['user', 'assistant']
+    content: str
+    provider: str
+    created_at: str
+
+
+class CoachMessagesResponse(BaseModel):
+    messages: list[ChatMessageResponse]
+    quick_prompts: list[str]
+
+
+class CoachChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=1200)
+
+
+class CoachReplyResponse(BaseModel):
+    user_message: ChatMessageResponse | None = None
+    assistant_message: ChatMessageResponse
+    quick_prompts: list[str]
+
+
+def _get_completed_row(analysis_id: UUID, request: Request) -> tuple[dict, dict | None]:
+    store = request.app.state.analysis_store
+    row = store.get(str(analysis_id))
+    if row is None:
+        raise HTTPException(status_code=404, detail='Analysis not found.')
+    _check_access(row, request)
+    if row['status'] != 'completed' or not row.get('result'):
+        raise HTTPException(status_code=409, detail='Phiên phân tích chưa hoàn tất để trò chuyện với HLV AI.')
+    user = get_optional_user(request)
+    return row, user
+
+
+@router.get('/{analysis_id}/coach/messages', response_model=CoachMessagesResponse)
+def get_coach_messages(analysis_id: UUID, request: Request):
+    row, _ = _get_completed_row(analysis_id, request)
+    msgs = request.app.state.analysis_store.list_chat_messages(row['id'])
+    return CoachMessagesResponse(messages=[ChatMessageResponse(**m) for m in msgs], quick_prompts=QUICK_PROMPTS)
+
+
+@router.post('/{analysis_id}/coach/summary', response_model=CoachReplyResponse)
+async def create_coach_summary(analysis_id: UUID, request: Request):
+    row, user = _get_completed_row(analysis_id, request)
+    store = request.app.state.analysis_store
+    existing = store.list_chat_messages(row['id'])
+    # Reuse initial summary if already generated
+    if existing and existing[0]['role'] == 'assistant':
+        return CoachReplyResponse(
+            user_message=None,
+            assistant_message=ChatMessageResponse(**existing[0]),
+            quick_prompts=QUICK_PROMPTS,
+        )
+
+    prompt = (
+        "Hãy tóm tắt buổi tập Squat này thật dễ hiểu cho người tập mới theo đúng cấu trúc 3 phần: "
+        "Điểm làm tốt, 1 điểm ưu tiên sửa nhất, và Gợi ý buổi tới."
+    )
+    reply_text, provider = await run_in_threadpool(
+        generate_coach_reply,
+        result=row['result'],
+        user=user,
+        history=[],
+        user_message=prompt,
+    )
+    saved = store.add_chat_message(
+        analysis_id=row['id'],
+        role='assistant',
+        content=reply_text,
+        provider=provider,
+        user_id=user['id'] if user else None,
+    )
+    return CoachReplyResponse(
+        user_message=None,
+        assistant_message=ChatMessageResponse(**saved),
+        quick_prompts=QUICK_PROMPTS,
+    )
+
+
+@router.post('/{analysis_id}/coach/chat', response_model=CoachReplyResponse, status_code=status.HTTP_201_CREATED)
+async def chat_with_coach(analysis_id: UUID, payload: CoachChatRequest, request: Request):
+    row, user = _get_completed_row(analysis_id, request)
+    text = payload.message.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail='Nội dung câu hỏi không được để trống.')
+
+    store = request.app.state.analysis_store
+    history = store.list_chat_messages(row['id'])
+    user_msg = store.add_chat_message(
+        analysis_id=row['id'],
+        role='user',
+        content=text,
+        provider='user',
+        user_id=user['id'] if user else None,
+    )
+    reply_text, provider = await run_in_threadpool(
+        generate_coach_reply,
+        result=row['result'],
+        user=user,
+        history=history,
+        user_message=text,
+    )
+    assistant_msg = store.add_chat_message(
+        analysis_id=row['id'],
+        role='assistant',
+        content=reply_text,
+        provider=provider,
+        user_id=user['id'] if user else None,
+    )
+    return CoachReplyResponse(
+        user_message=ChatMessageResponse(**user_msg),
+        assistant_message=ChatMessageResponse(**assistant_msg),
+        quick_prompts=QUICK_PROMPTS,
+    )
