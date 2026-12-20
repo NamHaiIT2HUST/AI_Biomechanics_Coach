@@ -64,6 +64,7 @@ def _build_kinematics_series(pose, dominant_side, spans, max_points=450):
     width, height = float(pose['width']), float(pose['height'])
     knee_all: list[float | None] = [None] * n
     trunk_all: list[float | None] = [None] * n
+    joints_all: list[list[float] | None] = [None] * n
 
     for span in spans:
         lo, hi = int(span['start_frame']), int(span['end_frame'])
@@ -72,12 +73,14 @@ def _build_kinematics_series(pose, dominant_side, spans, max_points=450):
         raw_k, raw_t = [], []
         for idx in range(lo, hi + 1):
             pts = {p.get('name'): p for p in frames[idx].get('landmarks', []) if isinstance(p, dict)}
-            coords = [
-                (float(pts[f'{dominant_side}_{j}']['x']) * width, float(pts[f'{dominant_side}_{j}']['y']) * height)
+            norm_pts = [
+                (float(pts[f'{dominant_side}_{j}']['x']), float(pts[f'{dominant_side}_{j}']['y']))
                 for j in ('shoulder', 'hip', 'knee', 'ankle')
             ]
+            coords = [(nx * width, ny * height) for nx, ny in norm_pts]
             raw_k.append(calculate_angle_2d(*coords[1:]))
             raw_t.append(calculate_trunk_lean(coords[0], coords[1]))
+            joints_all[idx] = [round(v, 3) for pair in norm_pts for v in pair]
         smooth_k = smooth_signal_1d(raw_k)
         smooth_t = smooth_signal_1d(raw_t)
         for offset, idx in enumerate(range(lo, hi + 1)):
@@ -93,6 +96,7 @@ def _build_kinematics_series(pose, dominant_side, spans, max_points=450):
         'time_s': [round(i / fps, 3) for i in indices],
         'knee_deg': [knee_all[i] for i in indices],
         'trunk_deg': [trunk_all[i] for i in indices],
+        'joints': [joints_all[i] for i in indices],
     }
 
 
