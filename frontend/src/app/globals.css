@@ -686,3 +686,37 @@ a{text-decoration:none;color:inherit}
 @media(max-width:960px){
   .lp-exercise-grid,.lp-roadmap-grid{grid-template-columns:1fr}
 }
+
+/* ── Single-Line Sliding Nav Pill, Scroll Progress, Right Rail & Sidebar Slider ── */
+html{scroll-behavior:smooth}
+.lp-brand-nowrap,.lp-nav-links a,.lp-btn-glass,.lp-btn-lime-sm{white-space:nowrap}
+.lp-nav-links{position:relative;display:flex;align-items:center;gap:4px;padding:4px;border-radius:99px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.lp-nav-links a{position:relative;z-index:2;padding:7px 14px;border-radius:99px;font-size:13.5px;font-weight:600;color:#a8c5b6;transition:color .22s ease}
+.lp-nav-links a:hover{color:#e8f7ee}
+.lp-nav-links a.active{color:#062016;font-weight:800}
+.lp-nav-slider{position:absolute;top:4px;bottom:4px;left:0;border-radius:99px;background:var(--lime);box-shadow:0 4px 16px rgba(216,243,112,.32);transition:transform .38s cubic-bezier(.22,1,.36,1),width .38s cubic-bezier(.22,1,.36,1),opacity .2s ease;z-index:1;pointer-events:none}
+.lp-scroll-progress{position:absolute;left:0;bottom:-1px;height:2px;background:linear-gradient(90deg,#d8f370 0%,#34d399 55%,#38bdf8 100%);box-shadow:0 0 10px rgba(216,243,112,.55);transition:width .1s linear}
+
+/* Floating Right-Edge Section Slider Rail */
+.lp-side-rail{position:fixed;right:20px;top:50%;transform:translateY(-50%);z-index:35;padding:10px 7px;border-radius:99px;background:rgba(7,24,18,.72);border:1px solid rgba(216,243,112,.18);backdrop-filter:blur(12px);box-shadow:0 12px 32px rgba(0,0,0,.35)}
+.lp-side-rail-track{position:relative;display:flex;flex-direction:column;gap:14px;align-items:center}
+.lp-side-rail-thumb{position:absolute;top:0;left:50%;width:12px;height:20px;margin-left:-6px;border-radius:99px;background:linear-gradient(180deg,#d8f370,#34d399);box-shadow:0 0 12px rgba(216,243,112,.6);transition:transform .38s cubic-bezier(.22,1,.36,1);pointer-events:none;z-index:1}
+.lp-side-rail-dot{position:relative;z-index:2;width:20px;height:20px;border:0;background:transparent;padding:0;display:grid;place-items:center}
+.lp-side-rail-dot::before{content:'';width:6px;height:6px;border-radius:50%;background:rgba(168,197,182,.45);transition:transform .2s,background .2s}
+.lp-side-rail-dot:hover::before{background:#d8f370;transform:scale(1.35)}
+.lp-side-rail-dot.active::before{background:transparent}
+.lp-side-rail-tip{position:absolute;right:28px;top:50%;transform:translateY(-50%) translateX(6px);opacity:0;pointer-events:none;white-space:nowrap;background:rgba(7,24,18,.94);border:1px solid rgba(216,243,112,.3);color:#edf7f1;font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:8px;transition:opacity .18s ease,transform .18s ease}
+.lp-side-rail-dot:hover .lp-side-rail-tip{opacity:1;transform:translateY(-50%) translateX(0)}
+
+.lp-section{scroll-margin-top:84px}
+.lp-section-tight{padding:36px 0}
+
+/* AppShell Sidebar Sliding Active Indicator */
+.side-nav-list{position:relative;display:flex;flex-direction:column;gap:6px}
+.side-nav-list .nav-btn{height:48px;margin-bottom:0;position:relative;z-index:2;transition:color .2s,background .2s}
+.side-nav-list .nav-btn.nav-active{background:transparent;box-shadow:none}
+.side-nav-slider{position:absolute;top:0;left:0;right:0;height:48px;border-radius:10px;background:linear-gradient(90deg,rgba(216,243,112,.16),rgba(49,83,68,.92));box-shadow:inset 3.5px 0 var(--lime);transition:transform .34s cubic-bezier(.22,1,.36,1);pointer-events:none;z-index:1}
+
+@media(max-width:1180px){
+  .lp-side-rail{display:none}
+}

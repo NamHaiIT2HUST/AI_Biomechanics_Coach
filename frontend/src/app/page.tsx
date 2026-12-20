@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FaqAccordion } from "../components/landing/FaqAccordion";
 import { HeroBiomechanics3D } from "../components/landing/HeroBiomechanics3D";
 import { LandingSandboxDemo } from "../components/landing/LandingSandboxDemo";
@@ -10,29 +10,38 @@ import { SpatialConstellationCanvas } from "../components/landing/SpatialConstel
 import { TiltCard3D } from "../components/landing/TiltCard3D";
 import { fetchCurrentUser, type User } from "../lib/auth";
 
+const NAV_ITEMS = [
+  { id: "hero", label: "Tổng quan" },
+  { id: "pillars", label: "Kiến trúc" },
+  { id: "exercises", label: "Bài tập" },
+  { id: "sandbox", label: "Mô phỏng" },
+  { id: "roadmap", label: "Lộ trình" },
+  { id: "faq", label: "FAQ" },
+];
+
 const PILLARS = [
   {
     num: "01",
-    tag: "TẦNG 1 • COMPUTER VISION",
-    badge: "MediaPipe Heavy • 33 Khớp",
-    title: "Trích xuất khung xương & Khung phủ trực tiếp",
-    desc: "Phân tích từng khung hình bằng MediaPipe Pose Landmarker Heavy kết hợp OpenCV, kiểm tra độ rõ khớp (visibility), vẽ đường dóng trục thẳng đứng và khung xương đổi màu trực tiếp trên video.",
+    tag: "COMPUTER VISION",
+    badge: "MediaPipe 33 Khớp",
+    title: "Nhận diện khung xương chính xác",
+    desc: "Trích xuất 33 khớp 2D/3D từng khung hình, tự lọc nhiễu độ rõ và vẽ khung xương đổi màu trực tiếp trên video.",
     accent: "accent-lime",
   },
   {
     num: "02",
-    tag: "TẦNG 2 • KINEMATICS & FSM",
-    badge: "Cấu hình mở rộng đa bài tập",
-    title: "Động cơ động học & Phân đoạn Rep chuẩn hóa",
-    desc: "Lọc Savitzky-Golay không trễ pha, tách pha chuyển động tự động theo cấu hình bài tập (JSON), đo góc khớp, độ song song thân–ống chân, vận tốc góc và nhận diện dấu hiệu mỏi cuối set.",
+    tag: "BIOMECHANICS ENGINE",
+    badge: "Cấu hình đa bài tập",
+    title: "Đo góc khớp & Phân đoạn Rep",
+    desc: "Lọc Savitzky-Golay không trễ pha, tách pha tự động, đo góc gối, ngả thân, vận tốc và nhận diện mỏi cuối set.",
     accent: "accent-emerald",
   },
   {
     num: "03",
-    tag: "TẦNG 3 • AI COACH AGENT",
-    badge: "Gemini / OpenAI • Grounded JSON",
-    title: "Trợ lý HLV AI giải thích dễ hiểu & Theo dõi tiến độ",
-    desc: "HLV AI đọc trực tiếp JSON số đo thật để tóm tắt buổi tập trong 5 giây, trả lời câu hỏi 1-1 không bịa số, lưu lịch sử theo tài khoản và hỗ trợ Gương tập trực tiếp qua Webcam (/live).",
+    tag: "AI COACH AGENT",
+    badge: "Gemini / OpenAI",
+    title: "Tư vấn 1-1 bám sát số đo thật",
+    desc: "Chuyển hóa dữ liệu JSON thành nhận xét dễ hiểu trong 5 giây, kèm theo dõi lịch sử cá nhân và gương Webcam trực tiếp.",
     accent: "accent-cyan",
   },
 ];
@@ -42,82 +51,136 @@ const EXERCISES = [
     code: "SQUAT",
     name: "Barbell & Bodyweight Squat",
     status: "live" as const,
-    badge: "v1.0 • Đang hoạt động",
-    metrics: "Góc gối đáy · Độ ngả thân · Thân–ống chân · Tempo · Mỏi cuối set",
-    desc: "Bài tập chuẩn đầu tiên đã hoàn thiện trọn bộ Studio phân tích, Gương Live Webcam và đối chuẩn thực nghiệm trên bộ dữ liệu REHAB24-6.",
+    badge: "v1.0 • Hoạt động",
+    metrics: "Độ sâu gối · Ngả thân · Thân–ống chân · Tempo",
+    desc: "Đã hoàn thiện Studio phân tích, Gương Live Webcam và kiểm chứng định lượng trên tập REHAB24-6.",
   },
   {
     code: "DEADLIFT",
     name: "Conventional & Romanian Deadlift",
     status: "planned" as const,
-    badge: "v2.0 • Đồ án Tốt nghiệp",
-    metrics: "Bản lề hông (Hip Hinge) · Độ trung lập cột sống · Quỹ đạo tạ",
-    desc: "Phát hiện sớm lỗi cong lưng dưới, kéo hông quá sớm và mất cân bằng trọng tâm khi nâng tải nặng.",
+    badge: "v2.0 • Mở rộng",
+    metrics: "Bản lề hông · Trục cột sống · Quỹ đạo tạ",
+    desc: "Cảnh báo sớm lỗi cong lưng dưới, kéo hông sớm và mất ổn định trọng tâm khi nâng tải.",
   },
   {
     code: "LUNGE",
     name: "Lunge & Bulgarian Split Squat",
     status: "planned" as const,
-    badge: "v2.0 • Đồ án Tốt nghiệp",
-    metrics: "Cân bằng trái–phải · Độ đổ gối vào trong (Valgus) · Độ ổn định hông",
-    desc: "Mở rộng góc quay chính diện và góc chéo để đánh giá tính đối xứng giữa hai chân cho người tập.",
+    badge: "v2.0 • Mở rộng",
+    metrics: "Cân bằng trái–phải · Độ lệch gối (Valgus)",
+    desc: "Đánh giá đối xứng hai chân kết hợp góc quay chính diện và góc chéo.",
   },
   {
     code: "UPPER",
     name: "Push-up & Overhead Press",
     status: "planned" as const,
-    badge: "v2.0 • Đồ án Tốt nghiệp",
-    metrics: "Góc khuỷu tay · Độ võng lưng · Quỹ đạo đẩy vai thẳng trục",
-    desc: "Hoàn thiện bộ bài tập toàn thân (Lower + Upper Body) dùng chung một lõi Pose 33 khớp và AI Coach Agent.",
+    badge: "v2.0 • Mở rộng",
+    metrics: "Góc khuỷu tay · Độ võng lưng · Trục đẩy vai",
+    desc: "Hoàn thiện hệ sinh thái toàn thân trên cùng lõi Pose 33 khớp và AI Coach Agent.",
   },
 ];
 
 const ROADMAP = [
   {
-    phase: "GIAI ĐOẠN 1 • HIỆN TẠI (PROJECT III)",
+    phase: "GIAI ĐOẠN 01 • HIỆN TẠI",
     status: "active" as const,
-    title: "Nền tảng lõi & Bài tập mẫu v1.0 (Squat)",
+    title: "Lõi sinh cơ học & Squat v1.0",
     points: [
-      "Hoàn thiện kiến trúc 3 tầng: CV 33 khớp, Kinematics FSM và AI Coach Agent (Gemini / OpenAI).",
-      "Kiểm chứng định lượng bộ đếm Rep & ML Baseline trên tập dữ liệu chuẩn REHAB24-6.",
-      "Ra mắt Web Studio (Dễ hiểu / Chuyên sâu), Dashboard theo dõi cá nhân và Gương Live Webcam.",
+      "Hoàn thiện kiến trúc 3 tầng: CV 33 khớp, Kinematics FSM & AI Coach Agent.",
+      "Kiểm chứng trên tập REHAB24-6 với 162/162 kiểm thử tự động đạt chuẩn.",
+      "Ra mắt Studio phân tích, Dashboard cá nhân và Gương Live Webcam.",
     ],
   },
   {
-    phase: "GIAI ĐOẠN 2 • MỞ RỘNG ĐA BÀI TẬP",
+    phase: "GIAI ĐOẠN 02 • MỞ RỘNG",
     status: "next" as const,
-    title: "Thư viện bài tập toàn thân & Đa góc quay",
+    title: "Đa bài tập & Đa góc quay",
     points: [
-      "Bổ sung cấu hình động học cho Deadlift, Lunge, Push-up và Overhead Press.",
-      "Nâng cấp nhận diện tự động bài tập (Exercise Classifier) và phân tích góc chính diện (Knee Valgus).",
-      "Tích hợp kho tri thức RAG y văn thể thao cho HLV AI Agent.",
+      "Triển khai cấu hình cho Deadlift, Lunge, Push-up và Overhead Press.",
+      "Tự động phân loại bài tập và phát hiện lỗi góc chính diện (Knee Valgus).",
+      "Tích hợp kho tri thức RAG y văn thể thao cho HLV AI.",
     ],
   },
   {
-    phase: "GIAI ĐOẠN 3 • ĐỒ ÁN TỐT NGHIỆP",
+    phase: "GIAI ĐOẠN 03 • TOÀN DIỆN",
     status: "future" as const,
-    title: "Mô phỏng 3D tương tác & Cá nhân hóa dài hạn",
+    title: "Mô phỏng 3D & Cá nhân hóa",
     points: [
-      "Tái dựng mô hình khung xương 3D xoay 360° so sánh trực tiếp với chuyển động chuẩn.",
-      "Gợi ý lộ trình tập luyện cá nhân hóa theo lịch sử tiến bộ và thể trạng từng người tập.",
-      "Tối ưu hiệu năng thời gian thực trên thiết bị di động & phòng gym thực tế.",
+      "Tái dựng khung xương 3D xoay 360° so sánh trực tiếp với form mẫu.",
+      "Lộ trình cải thiện kỹ thuật cá nhân hóa theo lịch sử tập luyện dài hạn.",
+      "Tối ưu thời gian thực trên thiết bị di động tại phòng gym.",
     ],
   },
 ];
 
 const METRICS = [
-  { value: "33", unit: "khớp 2D/3D", label: "Lõi MediaPipe Pose Heavy dùng chung đa bài tập" },
-  { value: "195", unit: "rep chuẩn", label: "Đối chuẩn thực nghiệm v1.0 trên tập REHAB24-6" },
-  { value: "162/162", unit: "tests PASS", label: "Kiểm thử tự động toàn bộ Backend & API" },
-  { value: "100%", unit: "cục bộ", label: "Video & Webcam xử lý riêng tư, không đẩy cloud" },
+  { value: "33", unit: "khớp 2D/3D", label: "Lõi MediaPipe Heavy dùng chung" },
+  { value: "195", unit: "rep chuẩn", label: "Đối chuẩn trên tập REHAB24-6" },
+  { value: "162/162", unit: "tests PASS", label: "Kiểm thử tự động Backend & API" },
+  { value: "100%", unit: "cục bộ", label: "Xử lý video & webcam riêng tư" },
 ];
 
 export default function LandingPage() {
   const [user, setUser] = useState<User | null>(null);
+  const [activeSec, setActiveSec] = useState("hero");
+  const [scrollPct, setScrollPct] = useState(0);
+  const navRef = useRef<HTMLElement>(null);
+  const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const [pill, setPill] = useState({ left: 0, width: 0, ready: false });
 
   useEffect(() => {
     fetchCurrentUser().then(setUser);
   }, []);
+
+  // Track active section + top scroll progress bar
+  useEffect(() => {
+    const onScroll = () => {
+      const docH = document.documentElement.scrollHeight - window.innerHeight;
+      setScrollPct(docH > 0 ? Math.min(100, Math.max(0, (window.scrollY / docH) * 100)) : 0);
+
+      const offset = 150;
+      let current = "hero";
+      for (const item of NAV_ITEMS) {
+        const el = document.getElementById(item.id);
+        if (el && el.getBoundingClientRect().top <= offset) {
+          current = item.id;
+        }
+      }
+      setActiveSec(current);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Update sliding pill position smoothly whenever activeSec or window width changes
+  useEffect(() => {
+    const updatePill = () => {
+      const navEl = navRef.current;
+      const activeEl = linkRefs.current[activeSec];
+      if (!navEl || !activeEl) return;
+      const navRect = navEl.getBoundingClientRect();
+      const actRect = activeEl.getBoundingClientRect();
+      setPill({
+        left: actRect.left - navRect.left,
+        width: actRect.width,
+        ready: true,
+      });
+    };
+    updatePill();
+    window.addEventListener("resize", updatePill);
+    return () => window.removeEventListener("resize", updatePill);
+  }, [activeSec]);
+
+  function scrollToSection(e: React.MouseEvent, id: string) {
+    e.preventDefault();
+    setActiveSec(id);
+    const el = document.getElementById(id);
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY - 82;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }
 
   return (
     <div className="lp-dark-root">
@@ -127,25 +190,42 @@ export default function LandingPage() {
       <div className="lp-ambient-left" aria-hidden="true" />
       <div className="lp-ambient-right" aria-hidden="true" />
 
-      {/* Sticky Glass Navbar */}
+      {/* Sticky Glass Navbar with Sliding Pill + Scroll Progress */}
       <header className="lp-nav">
         <div className="lp-container lp-nav-inner">
-          <Link href="/" className="brand brand-link">
+          <Link href="/" className="brand brand-link lp-brand-nowrap">
             <div className="brand-mark">
               B<span>•</span>
             </div>
             <div>
               <strong style={{ color: "#f3faf5" }}>BIOMECHANICS COACH</strong>
-              <small style={{ color: "#8fb3a1" }}>SOICT • HUST • AI FITNESS PLATFORM</small>
+              <small style={{ color: "#8fb3a1" }}>AI FITNESS PLATFORM</small>
             </div>
           </Link>
 
-          <nav className="lp-nav-links" aria-label="Điều hướng">
-            <a href="#pillars">Kiến trúc 3 tầng</a>
-            <a href="#exercises">Thư viện bài tập</a>
-            <a href="#sandbox">Mô phỏng v1.0</a>
-            <a href="#roadmap">Lộ trình phát triển</a>
-            <a href="#faq">Hỏi đáp</a>
+          <nav ref={navRef} className="lp-nav-links" aria-label="Điều hướng">
+            <span
+              className="lp-nav-slider"
+              style={{
+                opacity: pill.ready ? 1 : 0,
+                transform: `translateX(${pill.left}px)`,
+                width: `${pill.width}px`,
+              }}
+              aria-hidden="true"
+            />
+            {NAV_ITEMS.map((item) => (
+              <a
+                key={item.id}
+                ref={(el) => {
+                  linkRefs.current[item.id] = el;
+                }}
+                href={`#${item.id}`}
+                className={activeSec === item.id ? "active" : ""}
+                onClick={(e) => scrollToSection(e, item.id)}
+              >
+                {item.label}
+              </a>
+            ))}
           </nav>
 
           <div className="lp-nav-actions">
@@ -155,7 +235,7 @@ export default function LandingPage() {
                   Gương Live
                 </Link>
                 <Link href="/dashboard" className="lp-btn-lime-sm">
-                  Vào Dashboard →
+                  Dashboard →
                 </Link>
               </>
             ) : (
@@ -164,70 +244,91 @@ export default function LandingPage() {
                   Đăng nhập
                 </Link>
                 <Link href="/register" className="lp-btn-lime-sm">
-                  Đăng ký miễn phí
+                  Bắt đầu
                 </Link>
               </>
             )}
           </div>
         </div>
+        <div className="lp-scroll-progress" style={{ width: `${scrollPct}%` }} aria-hidden="true" />
       </header>
+
+      {/* Floating Right-Edge Vertical Section Slider */}
+      <aside className="lp-side-rail" aria-label="Thanh trượt mục lục">
+        <div className="lp-side-rail-track">
+          <div
+            className="lp-side-rail-thumb"
+            style={{
+              transform: `translateY(${NAV_ITEMS.findIndex((i) => i.id === activeSec) * 34}px)`,
+            }}
+          />
+          {NAV_ITEMS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`lp-side-rail-dot ${activeSec === item.id ? "active" : ""}`}
+              onClick={(e) => scrollToSection(e, item.id)}
+              title={item.label}
+              aria-label={item.label}
+            >
+              <span className="lp-side-rail-tip">{item.label}</span>
+            </button>
+          ))}
+        </div>
+      </aside>
 
       <main className="lp-main">
         {/* HERO SECTION */}
-        <section className="lp-hero">
+        <section id="hero" className="lp-hero">
           <div className="lp-container lp-hero-grid">
             <div className="lp-hero-copy">
               <div className="lp-badge-top">
                 <i />
-                <span>NỀN TẢNG SINH CƠ HỌC AI • VER 1.0 (SQUAT) → ĐA BÀI TẬP</span>
+                <span>AI BIOMECHANICS PLATFORM • MULTI-EXERCISE VISION</span>
               </div>
 
               <h1>
                 Phân tích chuyển động Gym bằng{" "}
-                <span className="lp-gradient-text">Computer Vision &amp; HLV AI Agent</span>
+                <span className="lp-gradient-text">Computer Vision &amp; HLV AI</span>
               </h1>
 
               <p className="lp-hero-desc">
-                <b>AI Biomechanics Coach</b> là nền tảng phân tích kỹ thuật tập luyện đa bài tập — khởi đầu ở{" "}
-                <b>phiên bản v1.0 (Project III)</b> với bài tập <b>Squat</b> đã kiểm chứng chuyên sâu, hướng tới hệ sinh thái
-                toàn thân (<i>Deadlift, Lunge, Push-up, Overhead Press</i>) cho <b>Đồ án Tốt nghiệp</b>.
+                Nền tảng phân tích sinh cơ học thời gian thực giúp chuẩn hóa kỹ thuật tập luyện đa bài tập — khởi đầu chuyên
+                sâu với <b>Squat v1.0</b> và mở rộng toàn thân cho <i>Deadlift, Lunge, Push-up</i>.
               </p>
 
               <div className="lp-cta-group">
                 <Link href={user ? "/dashboard" : "/register"} className="lp-btn-primary-glow">
-                  <span>{user ? "Mở Dashboard theo dõi" : "Trải nghiệm bản v1.0 ngay"}</span>
+                  <span>{user ? "Vào Dashboard" : "Trải nghiệm ngay"}</span>
                   <b>→</b>
                 </Link>
-                <a href="#exercises" className="lp-btn-outline-dark">
-                  Xem thư viện bài tập &amp; Lộ trình ↓
+                <a href="#sandbox" className="lp-btn-outline-dark" onClick={(e) => scrollToSection(e, "sandbox")}>
+                  Xem mô phỏng ↓
                 </a>
               </div>
 
               <div className="lp-hero-trust">
-                <span>✓ Lõi 33 khớp dùng chung đa bài tập</span>
-                <span>✓ Gương tập Webcam (/live)</span>
-                <span>✓ HLV AI bám sát số đo thật</span>
+                <span>✓ 33 khớp 2D/3D</span>
+                <span>✓ Gương Webcam Live</span>
+                <span>✓ HLV AI bám sát số đo</span>
               </div>
             </div>
 
             <div className="lp-hero-3d-col">
               <HeroBiomechanics3D />
-              <p className="lp-3d-hint">Rê chuột để xoay mô hình 3D • Nhấn để phát xung quét động học</p>
+              <p className="lp-3d-hint">Rê chuột để xoay 3D • Nhấn để quét động học</p>
             </div>
           </div>
         </section>
 
-        {/* 3 PILLARS WITH 3D TILT CARDS */}
+        {/* 3 PILLARS */}
         <section id="pillars" className="lp-section">
           <div className="lp-container">
             <ScrollReveal>
               <div className="lp-sec-head center">
-                <span className="lp-eyebrow">KIẾN TRÚC LÕI MỞ RỘNG ĐA BÀI TẬP</span>
-                <h2>Một động cơ 3 tầng — sẵn sàng cho mọi bài tập sức mạnh</h2>
-                <p>
-                  Thay vì viết mã cứng cho từng bài tập, hệ thống tách biệt hoàn toàn lớp trích xuất khung xương, bộ cấu hình
-                  luật sinh cơ học (JSON) và trợ lý HLV AI để mở rộng bài tập mới nhanh chóng, minh bạch.
-                </p>
+                <span className="lp-eyebrow">KIẾN TRÚC 3 TẦNG</span>
+                <h2>Một lõi sinh cơ học cho mọi bài tập sức mạnh</h2>
+                <p>Tách biệt lớp trích xuất khung xương, bộ luật cấu hình JSON và HLV AI để mở rộng nhanh, minh bạch.</p>
               </div>
             </ScrollReveal>
 
@@ -250,17 +351,14 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* EXERCISE LIBRARY SECTION (v1.0 LIVE -> v2.0 GRADUATION THESIS) */}
+        {/* EXERCISE LIBRARY */}
         <section id="exercises" className="lp-section">
           <div className="lp-container">
             <ScrollReveal>
               <div className="lp-sec-head center">
-                <span className="lp-eyebrow">THƯ VIỆN BÀI TẬP &amp; PHẠM VI MỞ RỘNG</span>
-                <h2>Khởi đầu chuẩn sâu với Squat v1.0, mở rộng toàn thân cho Đồ án Tốt nghiệp</h2>
-                <p>
-                  Mỗi bài tập đều đi qua quy trình chuẩn hóa: chọn bộ khớp mục tiêu, kiểm chứng định lượng trên tập dữ liệu
-                  mở và tích hợp vào cùng một không gian Studio &amp; Dashboard.
-                </p>
+                <span className="lp-eyebrow">THƯ VIỆN BÀI TẬP</span>
+                <h2>Khởi đầu với Squat v1.0, mở rộng hệ sinh thái toàn thân</h2>
+                <p>Mỗi bài tập đều được chuẩn hóa khớp mục tiêu, kiểm chứng định lượng và tích hợp chung vào Studio.</p>
               </div>
             </ScrollReveal>
 
@@ -280,7 +378,7 @@ export default function LandingPage() {
                     </div>
                     {ex.status === "live" && (
                       <Link href={user ? "/studio" : "/register"} className="lp-ex-cta">
-                        Thử phân tích Squat ngay →
+                        Thử phân tích Squat →
                       </Link>
                     )}
                   </div>
@@ -295,23 +393,20 @@ export default function LandingPage() {
           <div className="lp-container">
             <ScrollReveal>
               <div className="lp-sec-head center">
-                <span className="lp-eyebrow">MÔ PHỎNG TƯƠNG TÁC • BÀI TẬP MẪU v1.0 (SQUAT)</span>
-                <h2>Trải nghiệm cách AI đọc lỗi và giải thích trong 5 giây</h2>
-                <p>
-                  Bấm chuyển giữa 3 tình huống mẫu bên dưới để xem khung xương, vòng điểm Form 0–100 và phản hồi tiếng Việt từ
-                  HLV AI thay đổi trực tiếp.
-                </p>
+                <span className="lp-eyebrow">MÔ PHỎNG TƯƠNG TÁC</span>
+                <h2>Cách AI đọc lỗi và giải thích trong 5 giây</h2>
+                <p>Chọn 1 trong 3 tình huống mẫu để xem khung xương, vòng điểm Form và phản hồi HLV AI thay đổi trực tiếp.</p>
               </div>
             </ScrollReveal>
 
-            <ScrollReveal delay={100}>
+            <ScrollReveal delay={90}>
               <LandingSandboxDemo />
             </ScrollReveal>
           </div>
         </section>
 
-        {/* REAL BENCHMARK & SCIENTIFIC HONESTY STRIP */}
-        <section className="lp-section">
+        {/* METRICS BAND */}
+        <section className="lp-section lp-section-tight">
           <div className="lp-container">
             <ScrollReveal>
               <div className="lp-metrics-band">
@@ -329,17 +424,13 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ROADMAP: PROJECT III -> GRADUATION THESIS */}
+        {/* ROADMAP */}
         <section id="roadmap" className="lp-section">
           <div className="lp-container">
             <ScrollReveal>
               <div className="lp-sec-head center">
-                <span className="lp-eyebrow">LỘ TRÌNH PHÁT TRIỂN SẢN PHẨM</span>
-                <h2>Từ Project III đến Đồ án Tốt nghiệp hoàn chỉnh</h2>
-                <p>
-                  Kiến trúc được thiết kế ngay từ đầu để kế thừa trọn vẹn mã nguồn, cơ sở dữ liệu và chuẩn kiểm thử khi mở
-                  rộng sang hệ thống huấn luyện đa bài tập.
-                </p>
+                <span className="lp-eyebrow">LỘ TRÌNH PHÁT TRIỂN</span>
+                <h2>Từ nền tảng lõi v1.0 đến hệ thống toàn diện</h2>
               </div>
             </ScrollReveal>
 
@@ -367,7 +458,7 @@ export default function LandingPage() {
             <ScrollReveal>
               <div className="lp-sec-head center">
                 <span className="lp-eyebrow">CÂU HỎI THƯỜNG GẶP</span>
-                <h2>Minh bạch về phạm vi, công nghệ &amp; giới hạn</h2>
+                <h2>Minh bạch về công nghệ &amp; giới hạn</h2>
               </div>
             </ScrollReveal>
             <ScrollReveal delay={80}>
@@ -376,26 +467,23 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* FINAL CTA BANNER */}
+        {/* FINAL CTA */}
         <section className="lp-section lp-cta-section">
           <div className="lp-container">
             <ScrollReveal>
               <div className="lp-final-cta">
                 <div>
-                  <span className="lp-eyebrow">TRẢI NGHIỆM PHIÊN BẢN v1.0</span>
-                  <h2>Bắt đầu theo dõi kỹ thuật tập luyện bằng dữ liệu thật</h2>
-                  <p>
-                    Đăng ký tài khoản cục bộ trong 20 giây để dùng thử Studio phân tích, Trợ lý HLV AI và Gương tập Webcam
-                    trực tiếp ngay trên máy của bạn.
-                  </p>
+                  <span className="lp-eyebrow">SẴN SÀNG BẮT ĐẦU</span>
+                  <h2>Nâng chuẩn kỹ thuật tập luyện bằng dữ liệu thật</h2>
+                  <p>Đăng ký cục bộ trong 20 giây để mở Studio phân tích, HLV AI và Gương Webcam trực tiếp.</p>
                 </div>
                 <div className="lp-cta-group" style={{ marginTop: 0 }}>
                   <Link href={user ? "/studio" : "/register"} className="lp-btn-primary-glow">
-                    <span>{user ? "Mở Studio phân tích" : "Đăng ký miễn phí"}</span>
+                    <span>{user ? "Mở Studio" : "Đăng ký miễn phí"}</span>
                     <b>→</b>
                   </Link>
                   <Link href={user ? "/live" : "/login"} className="lp-btn-outline-dark">
-                    {user ? "Mở Gương Webcam" : "Đăng nhập"}
+                    {user ? "Gương Webcam" : "Đăng nhập"}
                   </Link>
                 </div>
               </div>
@@ -407,9 +495,9 @@ export default function LandingPage() {
       <footer className="lp-footer">
         <div className="lp-container lp-footer-inner">
           <span>
-            <b>AI BIOMECHANICS COACH</b> • Project III → Đồ án Tốt nghiệp — Trường CNTT &amp; TT (SoICT), ĐHBK Hà Nội
+            <b>AI BIOMECHANICS COACH</b> • SoICT — Đại học Bách khoa Hà Nội
           </span>
-          <span>Ngưỡng đánh giá ở mức thử nghiệm nghiên cứu, không thay thế tư vấn hay chẩn đoán y khoa.</span>
+          <span>Hệ thống hỗ trợ tham khảo kỹ thuật tập luyện, không thay thế chẩn đoán y khoa.</span>
         </div>
       </footer>
     </div>

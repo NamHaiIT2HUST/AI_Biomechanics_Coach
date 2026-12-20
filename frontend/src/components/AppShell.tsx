@@ -69,25 +69,38 @@ export function AppShell({ breadcrumb, topActions, contentClassName, children }:
         </Link>
 
         <div className="side-label">HỆ THỐNG THEO DÕI</div>
-        <Link href="/dashboard" className={`nav-btn ${pathname === "/dashboard" ? "nav-active" : ""}`}>
-          <span className="nav-icon">◫</span>
-          Tổng quan &amp; Tiến độ
-          {pathname === "/dashboard" && <span className="nav-dot" />}
-        </Link>
-        <Link href="/studio" className={`nav-btn ${pathname === "/studio" ? "nav-active" : ""}`}>
-          <span className="nav-icon">▶</span>
-          Studio phân tích
-          {pathname === "/studio" && <span className="nav-dot" />}
-        </Link>
-        <Link href="/live" className={`nav-btn ${pathname === "/live" ? "nav-active" : ""}`}>
-          <span className="nav-icon">◉</span>
-          Gương tập trực tiếp
-          {pathname === "/live" && <span className="nav-dot" />}
-        </Link>
-        <Link href="/" className="nav-btn">
-          <span className="nav-icon">⌂</span>
-          Trang giới thiệu
-        </Link>
+        <nav className="side-nav-list" aria-label="Điều hướng chính">
+          {["/dashboard", "/studio", "/live"].includes(pathname || "") && (
+            <span
+              className="side-nav-slider"
+              style={{
+                transform: `translateY(${
+                  (["/dashboard", "/studio", "/live"].indexOf(pathname || "/dashboard")) * 54
+                }px)`,
+              }}
+              aria-hidden="true"
+            />
+          )}
+          <Link href="/dashboard" className={`nav-btn ${pathname === "/dashboard" ? "nav-active" : ""}`}>
+            <span className="nav-icon">◫</span>
+            Tổng quan &amp; Tiến độ
+            {pathname === "/dashboard" && <span className="nav-dot" />}
+          </Link>
+          <Link href="/studio" className={`nav-btn ${pathname === "/studio" ? "nav-active" : ""}`}>
+            <span className="nav-icon">▶</span>
+            Studio phân tích
+            {pathname === "/studio" && <span className="nav-dot" />}
+          </Link>
+          <Link href="/live" className={`nav-btn ${pathname === "/live" ? "nav-active" : ""}`}>
+            <span className="nav-icon">◉</span>
+            Gương tập trực tiếp
+            {pathname === "/live" && <span className="nav-dot" />}
+          </Link>
+          <Link href="/" className="nav-btn">
+            <span className="nav-icon">⌂</span>
+            Trang giới thiệu
+          </Link>
+        </nav>
 
         <div className="side-bottom">
           <div className="side-user-card">
