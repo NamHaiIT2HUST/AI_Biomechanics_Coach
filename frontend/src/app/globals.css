@@ -833,3 +833,13 @@ html{scroll-behavior:smooth}
 @media(max-width:960px){
   .admin-master-detail,.demo-accounts-grid{grid-template-columns:1fr}
 }
+
+/* ── Audit Fixes: Light Mode Badge Contrast, Seeded Video Placeholder & Flexible Mobile Nav ── */
+.lp-light .lp-pillar-card.accent-emerald .lp-pillar-badge{background:#e2f6ee;border-color:#9ddbc2;color:#115e43}
+.lp-light .lp-pillar-card.accent-cyan .lp-pillar-badge{background:#e6f4fd;border-color:#a8d5f5;color:#0c5385}
+.demo-video-placeholder{background:linear-gradient(135deg,#f3f8f1 0%,#e9f3e5 100%);border:1.5px dashed #b4cfb2;border-radius:12px;padding:24px;text-align:center;display:grid;gap:8px}
+.demo-video-placeholder strong{font-size:15px;color:#183a2c}
+.demo-video-placeholder p{font-size:13.5px;line-height:1.55;color:#4f695b;max-width:520px;margin:0 auto}
+@media(max-width:1050px){
+  .mobile-bottom-nav{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
+}

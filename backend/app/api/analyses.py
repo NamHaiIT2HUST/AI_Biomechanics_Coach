@@ -28,6 +28,7 @@ class AnalysisResponse(BaseModel):
     updated_at: str
     original_filename: str | None = None
     camera_view: str | None = None
+    has_video: bool = True
     result: dict[str, Any] | None = None
     error: str | None = None
 
@@ -78,8 +79,11 @@ class DashboardSummaryResponse(BaseModel):
     recent_trend: list[TrendPoint]
 
 
-def response(row):
-    return AnalysisResponse(**row)
+def response(row, store=None):
+    payload = dict(row)
+    if store is not None:
+        payload['has_video'] = (store.video_dir / row['video_name']).is_file()
+    return AnalysisResponse(**payload)
 
 
 def _check_access(row: dict, request: Request, *, allow_query_token: bool = False):
@@ -298,7 +302,7 @@ async def create_analysis(
         except RuntimeError as exc:
             store.fail(analysis_id, 'worker_unavailable')
             raise HTTPException(status_code=503, detail='Analysis worker is unavailable.') from exc
-        return response(store.get(analysis_id))
+        return response(store.get(analysis_id), store)
     finally:
         await file.close()
         if not stored:
@@ -310,11 +314,12 @@ async def create_analysis(
 
 @router.get('/analyses/{analysis_id}', response_model=AnalysisResponse)
 def get_analysis(analysis_id: UUID, request: Request):
-    row = request.app.state.analysis_store.get(str(analysis_id))
+    store = request.app.state.analysis_store
+    row = store.get(str(analysis_id))
     if row is None:
         raise HTTPException(status_code=404, detail='Analysis not found.')
     _check_access(row, request)
-    return response(row)
+    return response(row, store)
 
 
 @router.delete('/analyses/{analysis_id}', status_code=status.HTTP_204_NO_CONTENT)

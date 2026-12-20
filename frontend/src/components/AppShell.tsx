@@ -156,6 +156,12 @@ export function AppShell({ breadcrumb, topActions, contentClassName, requireAdmi
       </main>
 
       <nav className="mobile-bottom-nav" aria-label="Điều hướng di động">
+        {user.role === "admin" && (
+          <Link href="/admin" className={pathname === "/admin" ? "active" : ""}>
+            <span>◈</span>
+            <small>Quản trị</small>
+          </Link>
+        )}
         <Link href="/dashboard" className={pathname === "/dashboard" ? "active" : ""}>
           <span>◫</span>
           <small>Tổng quan</small>

@@ -87,6 +87,7 @@ type Job = {
   id: string;
   status: "queued" | "processing" | "completed" | "failed";
   original_filename?: string | null;
+  has_video?: boolean;
   result: Result | null;
   error: string | null;
 };
@@ -820,60 +821,72 @@ function StudioInner() {
 
               <div className="studio-grid">
                 <div className="card studio-stage">
-                  <div className="video-wrap studio-video video-overlay-host">
-                    <video
-                      ref={videoRef}
-                      controls
-                      preload="metadata"
-                      src={videoUrl}
-                      onTimeUpdate={(e) => setVideoTime(e.currentTarget.currentTime)}
-                      onPlay={() => setIsPlaying(true)}
-                      onPause={() => setIsPlaying(false)}
-                    />
-                    <VideoSkeletonOverlay
-                      videoRef={videoRef}
-                      series={result?.kinematics_series}
-                      enabled={showOverlay && hasOverlayJoints}
-                      currentTime={videoTime}
-                    />
-                  </div>
+                  {job?.has_video === false ? (
+                    <div className="demo-video-placeholder">
+                      <strong>Dữ liệu buổi tập mẫu (không kèm tệp video gốc)</strong>
+                      <p>
+                        Bạn vẫn có thể xem đầy đủ Vòng điểm Form, dòng thời gian từng rep, đồ thị góc động học (Chế độ Chuyên
+                        sâu) và trò chuyện 1-1 với HLV AI ngay bên cạnh.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="video-wrap studio-video video-overlay-host">
+                        <video
+                          ref={videoRef}
+                          controls
+                          preload="metadata"
+                          src={videoUrl}
+                          onTimeUpdate={(e) => setVideoTime(e.currentTarget.currentTime)}
+                          onPlay={() => setIsPlaying(true)}
+                          onPause={() => setIsPlaying(false)}
+                        />
+                        <VideoSkeletonOverlay
+                          videoRef={videoRef}
+                          series={result?.kinematics_series}
+                          enabled={showOverlay && hasOverlayJoints}
+                          currentTime={videoTime}
+                        />
+                      </div>
 
-                  <div className="playback-bar">
-                    <div className="pb-group">
-                      <button type="button" className="pb-btn primary-sm" onClick={togglePlay}>
-                        {isPlaying ? "❚❚ Tạm dừng" : "▶ Phát"}
-                      </button>
-                      <button type="button" className="pb-btn" onClick={() => stepFrame(-1)}>
-                        ◀ -1f
-                      </button>
-                      <button type="button" className="pb-btn" onClick={() => stepFrame(1)}>
-                        +1f ▶
-                      </button>
-                      {hasOverlayJoints && (
-                        <button
-                          type="button"
-                          className={`pb-btn ${showOverlay ? "primary-sm" : ""}`}
-                          onClick={() => setShowOverlay((v) => !v)}
-                        >
-                          Khung xương: {showOverlay ? "BẬT" : "TẮT"}
-                        </button>
-                      )}
-                      <span className="pb-clock">{fmtClock(videoTime)}</span>
-                    </div>
-                    <div className="pb-speeds">
-                      <span>Tốc độ:</span>
-                      {SPEEDS.map((r) => (
-                        <button
-                          key={r}
-                          type="button"
-                          className={`pb-chip ${playbackRate === r ? "active" : ""}`}
-                          onClick={() => changeSpeed(r)}
-                        >
-                          {r}×
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                      <div className="playback-bar">
+                        <div className="pb-group">
+                          <button type="button" className="pb-btn primary-sm" onClick={togglePlay}>
+                            {isPlaying ? "❚❚ Tạm dừng" : "▶ Phát"}
+                          </button>
+                          <button type="button" className="pb-btn" onClick={() => stepFrame(-1)}>
+                            ◀ -1f
+                          </button>
+                          <button type="button" className="pb-btn" onClick={() => stepFrame(1)}>
+                            +1f ▶
+                          </button>
+                          {hasOverlayJoints && (
+                            <button
+                              type="button"
+                              className={`pb-btn ${showOverlay ? "primary-sm" : ""}`}
+                              onClick={() => setShowOverlay((v) => !v)}
+                            >
+                              Khung xương: {showOverlay ? "BẬT" : "TẮT"}
+                            </button>
+                          )}
+                          <span className="pb-clock">{fmtClock(videoTime)}</span>
+                        </div>
+                        <div className="pb-speeds">
+                          <span>Tốc độ:</span>
+                          {SPEEDS.map((r) => (
+                            <button
+                              key={r}
+                              type="button"
+                              className={`pb-chip ${playbackRate === r ? "active" : ""}`}
+                              onClick={() => changeSpeed(r)}
+                            >
+                              {r}×
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
 
                   {result && result.reps.length > 0 && (
                     <RepTimelineBar

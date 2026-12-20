@@ -57,6 +57,24 @@ def _make_sample_result(
         )
 
     mean_knee = round(sum(r[0] for r in reps) / len(reps), 1)
+    # Build smooth synthetic kinematics_series so Expert Mode chart works on seeded sessions
+    import math
+
+    time_s: list[float] = []
+    knee_deg: list[float] = []
+    trunk_deg: list[float] = []
+    total_dur = len(reps) * 3.0
+    steps = max(30, len(reps) * 20)
+    for step in range(steps + 1):
+        t = round((step / steps) * total_dur, 2)
+        rep_idx = min(len(reps) - 1, int(t // 3.0))
+        local_t = (t % 3.0) / 3.0
+        depth = 0.5 - 0.5 * math.cos(local_t * math.pi * 2)
+        target_k, target_tr, _ = reps[rep_idx]
+        time_s.append(t)
+        knee_deg.append(round(170.0 - depth * (170.0 - target_k), 1))
+        trunk_deg.append(round(8.0 + depth * (target_tr - 8.0), 1))
+
     return {
         'schema_version': '1.0',
         'exercise_id': 'squat',
@@ -67,7 +85,7 @@ def _make_sample_result(
             'width': 1280,
             'height': 720,
             'decoded_frames': len(reps) * 90,
-            'duration_s': round(len(reps) * 3.0, 1),
+            'duration_s': round(total_dur, 1),
             'camera_view': 'side_90deg',
             'estimated_camera_view': {'estimated_view': 'side_90deg', 'confidence': 0.91, 'advisory_only': True},
         },
@@ -75,6 +93,12 @@ def _make_sample_result(
         'coverage': {'status': 'complete', 'missing_frames': 0},
         'detected_rep_count': len(reps),
         'reps': rep_items,
+        'kinematics_series': {
+            'dominant_side': 'left',
+            'time_s': time_s,
+            'knee_deg': knee_deg,
+            'trunk_deg': trunk_deg,
+        },
         'session_summary': {
             'rep_count': len(reps),
             'available': True,
