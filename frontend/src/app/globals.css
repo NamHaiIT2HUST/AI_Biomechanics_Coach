@@ -308,3 +308,140 @@ a{text-decoration:none;color:inherit}
 @media(max-width:600px){
   .dash-kpi-grid,.profile-form-grid,.auth-row-2{grid-template-columns:1fr}
 }
+
+/* ── Stage B & C: Beginner Mode, Gauges, Live Overlay, AI Coach Chat & Webcam Mirror ── */
+.mode-toggle{display:inline-flex;background:#edf4eb;border:1px solid #d1e2cf;border-radius:9px;padding:3px;gap:3px}
+.mode-toggle button{border:0;background:transparent;color:#4a6656;font-size:12px;font-weight:700;padding:6px 11px;border-radius:7px}
+.mode-toggle button.active{background:#1b4b37;color:#fff}
+
+.five-sec-card{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;background:#fff;border:1px solid #d5e6d2;border-radius:16px;padding:18px 20px;box-shadow:0 8px 24px rgba(19,48,36,.05)}
+.five-sec-col{display:grid;gap:6px;align-content:start}
+.five-sec-col p{font-size:14px;line-height:1.55;color:#273b31}
+.five-sec-tag{font-size:11px;font-weight:800;letter-spacing:.08em}
+.five-sec-tag.ok{color:#1f6a40}
+.five-sec-tag.warn{color:#b45309}
+.five-sec-tag.drill{color:#204d7a}
+
+.video-overlay-host{position:relative}
+.video-skeleton-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+
+.beginner-gauges{display:grid;gap:12px;background:#f7faf5;border:1px solid #e1ece0;border-radius:12px;padding:14px}
+.gauge-card{display:grid;gap:6px}
+.gauge-top{display:flex;justify-content:space-between;align-items:center;font-size:13.5px}
+.gauge-top span{font-weight:700;color:#213a2e}
+.gauge-ok{color:#1e6b40}
+.gauge-warn{color:#b45309}
+.gauge-muted{color:#77897e}
+.gauge-track{position:relative;height:10px;background:#e2ece0;border-radius:99px;overflow:visible}
+.gauge-fill{height:100%;border-radius:99px;transition:width .25s ease}
+.gauge-fill.ok{background:linear-gradient(90deg,#3f8f5c,#6ec278)}
+.gauge-fill.warn{background:linear-gradient(90deg,#f59e0b,#d97706)}
+.gauge-mark{position:absolute;top:-3px;width:3px;height:16px;background:#163829;border-radius:2px}
+.gauge-foot{display:flex;justify-content:space-between;font-size:11px;color:#6e8376}
+
+.filming-guide-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.filming-tile{background:#f7fbf5;border:1px solid #dde9db;border-radius:13px;padding:16px;display:grid;gap:6px}
+.filming-tile i{font-style:normal;width:28px;height:28px;border-radius:8px;background:#1c4c37;color:#d8f370;display:grid;place-items:center;font:800 13px Manrope,sans-serif}
+.filming-tile strong{font-size:14.5px;color:#152f24}
+.filming-tile p{font-size:13px;color:#5c7264;line-height:1.5}
+
+.studio-right-stack{display:grid;gap:16px}
+.coach-chat-card{background:rgba(255,255,255,.95);border:1px solid #d5e6d2;border-radius:18px;padding:20px;box-shadow:0 12px 32px rgba(20,52,38,.06);display:grid;gap:12px}
+.coach-chat-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.coach-chat-head h3{font-size:18px;margin-top:4px;color:#152f24}
+.coach-provider-pill{font-size:11px;font-weight:800;color:#1d4e38;background:#e6f4de;border:1px solid #cce3c4;padding:5px 10px;border-radius:99px;white-space:nowrap}
+.coach-chat-list{max-height:360px;overflow-y:auto;display:grid;gap:10px;padding-right:4px}
+.coach-bubble{border-radius:12px;padding:12px 14px;font-size:13.5px;line-height:1.55}
+.coach-bubble.assistant{background:#f3f9f1;border:1px solid #dcead9;color:#1b3227}
+.coach-bubble.user{background:#1b4a36;color:#f4fbf3;margin-left:24px}
+.coach-bubble-meta{display:flex;justify-content:space-between;font-size:11px;opacity:.78;margin-bottom:5px}
+.coach-line{margin:0 0 5px}
+.coach-line:last-child{margin-bottom:0}
+.coach-typing{font-size:13px;color:#5c7466;padding:10px;background:#f6faf4;border-radius:10px}
+.coach-quick-row{display:flex;flex-wrap:wrap;gap:6px}
+.coach-quick-btn{border:1px solid #cfe1cd;background:#f7fbf5;color:#224b38;border-radius:99px;padding:6px 11px;font-size:12px;font-weight:600;text-align:left}
+.coach-quick-btn:hover:not(:disabled){background:#e7f3e3}
+.coach-input-row{display:flex;gap:8px}
+.coach-input-row .text-input{padding:10px 12px;font-size:13.5px}
+
+/* Live Webcam Mirror */
+.live-stage-box{position:relative;background:#10221b;border-radius:14px;overflow:hidden;min-height:380px;display:flex;align-items:center;justify-content:center}
+.live-video-mirror,.live-canvas-mirror{width:100%;height:auto;max-height:460px;display:block;transform:scaleX(-1)}
+.live-canvas-mirror{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.live-guide-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(13,34,27,.62);color:#e8f5ea;text-align:center;padding:20px}
+.live-guide-frame{width:180px;height:260px;border:2px dashed rgba(216,243,112,.7);border-radius:20px}
+.live-cue-banner{background:#eef6eb;border:1px solid #d1e4ce;border-radius:10px;padding:12px 14px;font-size:14px;font-weight:700;color:#194230}
+.live-summary-pill{margin-top:12px;background:#f4f9f2;border:1px solid #dcead9;border-radius:10px;padding:10px 12px;font-size:13.5px;color:#2a4838}
+.live-rep-list{margin-top:12px;display:grid;gap:8px;max-height:260px;overflow-y:auto}
+.live-rep-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid #e1ece0;border-radius:10px;font-size:13px;background:#fff}
+
+@media(max-width:960px){
+  .five-sec-card,.filming-guide-grid{grid-template-columns:1fr}
+}
+
+/* ── WHOOP-Style Score Ring, Rep Timeline Bar, Compare Card & Mobile Nav ── */
+.score-ring-wrap{display:flex;align-items:center;gap:14px}
+.score-ring-svg-box{position:relative;flex:none;display:grid;place-items:center}
+.score-ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.score-ring-center strong{font:800 24px Manrope,sans-serif}
+.score-ring-center span{font-size:10px;font-weight:700;color:#6c8274;margin-top:2px}
+.score-ring-meta{display:grid;gap:3px}
+.score-ring-label{font-size:10.5px;font-weight:800;letter-spacing:.08em;color:#637b6c}
+.score-ring-meta b{font-size:14px}
+
+.five-sec-card.has-ring{grid-template-columns:auto repeat(3,1fr);align-items:center}
+
+.dash-overview-row{display:grid;grid-template-columns:270px 1fr;gap:14px;align-items:stretch}
+.dash-ring-card{background:rgba(255,255,255,.95);border:1px solid #d7e6d5;border-radius:16px;padding:18px 20px;display:grid;gap:10px;align-content:center;box-shadow:0 8px 24px rgba(19,48,36,.05)}
+.dash-ring-note{font-size:11.5px;line-height:1.45;color:#667c6e}
+
+/* Interactive Multi-Tier Rep Timeline */
+.rep-timeline-wrap{background:#f5f9f3;border:1px solid #dcead9;border-radius:12px;padding:12px 14px;display:grid;gap:8px}
+.rep-timeline-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:10.5px;font-weight:800;letter-spacing:.07em;color:#5d7466}
+.rep-timeline-legend{display:flex;gap:12px;font-weight:700;letter-spacing:0}
+.rep-timeline-legend span{display:inline-flex;align-items:center;gap:5px}
+.rep-timeline-legend i{display:inline-block;width:8px;height:8px;border-radius:50%}
+.rep-timeline-legend .dot-ok{background:#2e8b57}
+.rep-timeline-legend .dot-warn{background:#d97706}
+.rep-timeline-track{position:relative;height:36px;background:#e5efe3;border-radius:9px;cursor:pointer;overflow:visible}
+.rep-seg{position:absolute;top:4px;bottom:4px;border:0;border-radius:7px;font-size:11px;font-weight:800;color:#fff;display:flex;align-items:center;justify-content:center;padding:0 4px;transition:transform .12s ease,box-shadow .12s ease;overflow:hidden}
+.rep-seg.ok{background:linear-gradient(135deg,#27754a,#3c9962)}
+.rep-seg.warn{background:linear-gradient(135deg,#c96a08,#ea8c1b)}
+.rep-seg.muted{background:#899c90}
+.rep-seg:hover{transform:translateY(-1px)}
+.rep-seg.active{box-shadow:0 0 0 2.5px #142f24;z-index:2}
+.rep-bottom-diamond{position:absolute;bottom:-5px;width:9px;height:9px;transform:translateX(-50%) rotate(45deg);border:1.5px solid #fff;pointer-events:none;z-index:3}
+.rep-bottom-diamond.ok{background:#1b5e39}
+.rep-bottom-diamond.warn{background:#b45309}
+.rep-bottom-diamond.muted{background:#66796d}
+.rep-timeline-playhead{position:absolute;top:-3px;bottom:-3px;width:2.5px;background:#132a20;border-radius:2px;pointer-events:none;z-index:4}
+
+/* Rep Delta Comparison Card */
+.compare-card{margin-top:4px;background:#fff;border:1px solid #d6e6d4;border-radius:12px;padding:14px;display:grid;gap:10px}
+.compare-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.compare-head strong{display:block;font-size:14.5px;color:#152f24;margin-top:3px}
+.compare-deltas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.delta-pill{background:#f7faf5;border:1px solid #e2ece0;border-radius:9px;padding:10px 12px;display:grid;gap:3px}
+.delta-pill span{font-size:10px;font-weight:800;letter-spacing:.07em;color:#687f71}
+.delta-pill b{font-size:14px;color:#163026}
+.delta-ok{font-size:12px;font-weight:700;color:#1e6b40}
+.delta-warn{font-size:12px;font-weight:700;color:#b45309}
+.compare-snaps{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.compare-snaps figure{margin:0;display:grid;gap:4px}
+.compare-snaps img{width:100%;height:126px;object-fit:cover;border-radius:8px;border:1px solid #d5e4d3}
+.compare-snaps figcaption{font-size:11.5px;font-weight:700;color:#566d60;text-align:center}
+
+/* Mobile Bottom Nav Bar */
+.mobile-bottom-nav{display:none}
+@media(max-width:1050px){
+  .dash-overview-row{grid-template-columns:1fr}
+  .five-sec-card.has-ring{grid-template-columns:1fr}
+  .mobile-bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(3,1fr);background:rgba(17,43,33,.96);backdrop-filter:blur(10px);border-top:1px solid rgba(216,243,112,.18);padding:8px 6px}
+  .mobile-bottom-nav a{display:flex;flex-direction:column;align-items:center;gap:3px;color:#b2c8bc;font-size:11px;font-weight:700;padding:4px 0}
+  .mobile-bottom-nav a span{font-size:17px}
+  .mobile-bottom-nav a.active{color:var(--lime)}
+  .content{padding-bottom:84px}
+}
+@media(max-width:600px){
+  .compare-deltas,.compare-snaps{grid-template-columns:1fr}
+}

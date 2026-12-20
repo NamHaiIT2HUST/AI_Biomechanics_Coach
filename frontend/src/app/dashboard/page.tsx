@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "../../components/AppShell";
+import { FormScoreRing } from "../../components/FormScoreRing";
 import {
   API,
   authHeaders,
@@ -196,6 +197,15 @@ function ProgressChart({
   );
 }
 
+function computeOverallScore(summary: DashboardSummary | null): number | null {
+  if (!summary || summary.completed_sessions === 0 || summary.avg_knee_depth_deg == null) return null;
+  // Map average knee depth (<=100 ideal), trunk lean (<=45 ideal), and smoothness into 0-100 experimental score
+  const kneePenalty = Math.max(0, summary.avg_knee_depth_deg - 100) * 1.4;
+  const trunkPenalty = summary.avg_trunk_lean_deg != null ? Math.max(0, summary.avg_trunk_lean_deg - 45) * 1.6 : 0;
+  const smoothBonus = summary.avg_smoothness_score != null ? (summary.avg_smoothness_score - 75) * 0.25 : 0;
+  return Math.max(35, Math.min(100, Math.round(92 - kneePenalty - trunkPenalty + smoothBonus)));
+}
+
 function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) => void }) {
   const router = useRouter();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -375,33 +385,45 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
         </div>
       ) : (
         <>
-          <section className="dash-kpi-grid">
-            <div className="dash-kpi">
-              <span>TỔNG BUỔI TẬP</span>
-              <strong>{summary?.total_sessions ?? 0}</strong>
-              <small>{summary?.completed_sessions ?? 0} buổi phân tích hoàn tất</small>
-            </div>
-            <div className="dash-kpi">
-              <span>TỔNG SỐ REP</span>
-              <strong>{summary?.total_reps ?? 0}</strong>
-              <small>Cộng dồn tất cả các buổi squat</small>
-            </div>
-            <div className="dash-kpi">
-              <span>GÓC GỐI ĐÁY TRUNG BÌNH</span>
-              <strong>{summary?.avg_knee_depth_deg != null ? `${summary.avg_knee_depth_deg}°` : "—"}</strong>
-              <small>Tham chiếu thử nghiệm ≤ 100°</small>
-            </div>
-            <div className="dash-kpi">
-              <span>ĐỘ NGẢ THÂN / ĐỘ MƯỢT TB</span>
-              <strong>
-                {summary?.avg_trunk_lean_deg != null ? `${summary.avg_trunk_lean_deg}°` : "—"}
-                {summary?.avg_smoothness_score != null ? ` • ${summary.avg_smoothness_score}/100` : ""}
-              </strong>
-              <small>
-                {summary && summary.fatigue_sessions > 0
-                  ? `${summary.fatigue_sessions} buổi có dấu hiệu mỏi cuối set`
-                  : "Chưa ghi nhận suy giảm cuối set"}
+          <section className="dash-overview-row">
+            <div className="dash-ring-card">
+              <FormScoreRing
+                score={computeOverallScore(summary)}
+                size={112}
+                label="ĐIỂM FORM TRUNG BÌNH"
+              />
+              <small className="dash-ring-note">
+                Chỉ số tham khảo tổng hợp từ độ sâu gối, độ ngả thân và độ mượt (mức thử nghiệm).
               </small>
+            </div>
+            <div className="dash-kpi-grid">
+              <div className="dash-kpi">
+                <span>TỔNG BUỔI TẬP</span>
+                <strong>{summary?.total_sessions ?? 0}</strong>
+                <small>{summary?.completed_sessions ?? 0} buổi phân tích hoàn tất</small>
+              </div>
+              <div className="dash-kpi">
+                <span>TỔNG SỐ REP</span>
+                <strong>{summary?.total_reps ?? 0}</strong>
+                <small>Cộng dồn tất cả các buổi squat</small>
+              </div>
+              <div className="dash-kpi">
+                <span>GÓC GỐI ĐÁY TRUNG BÌNH</span>
+                <strong>{summary?.avg_knee_depth_deg != null ? `${summary.avg_knee_depth_deg}°` : "—"}</strong>
+                <small>Tham chiếu thử nghiệm ≤ 100°</small>
+              </div>
+              <div className="dash-kpi">
+                <span>ĐỘ NGẢ THÂN / ĐỘ MƯỢT TB</span>
+                <strong>
+                  {summary?.avg_trunk_lean_deg != null ? `${summary.avg_trunk_lean_deg}°` : "—"}
+                  {summary?.avg_smoothness_score != null ? ` • ${summary.avg_smoothness_score}/100` : ""}
+                </strong>
+                <small>
+                  {summary && summary.fatigue_sessions > 0
+                    ? `${summary.fatigue_sessions} buổi có dấu hiệu mỏi cuối set`
+                    : "Chưa ghi nhận suy giảm cuối set"}
+                </small>
+              </div>
             </div>
           </section>
 

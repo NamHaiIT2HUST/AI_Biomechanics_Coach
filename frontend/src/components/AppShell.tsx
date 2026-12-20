@@ -79,6 +79,11 @@ export function AppShell({ breadcrumb, topActions, contentClassName, children }:
           Studio phân tích
           {pathname === "/studio" && <span className="nav-dot" />}
         </Link>
+        <Link href="/live" className={`nav-btn ${pathname === "/live" ? "nav-active" : ""}`}>
+          <span className="nav-icon">◉</span>
+          Gương tập trực tiếp
+          {pathname === "/live" && <span className="nav-dot" />}
+        </Link>
         <Link href="/" className="nav-btn">
           <span className="nav-icon">⌂</span>
           Trang giới thiệu
@@ -125,6 +130,21 @@ export function AppShell({ breadcrumb, topActions, contentClassName, children }:
           </footer>
         </div>
       </main>
+
+      <nav className="mobile-bottom-nav" aria-label="Điều hướng di động">
+        <Link href="/dashboard" className={pathname === "/dashboard" ? "active" : ""}>
+          <span>◫</span>
+          <small>Tổng quan</small>
+        </Link>
+        <Link href="/studio" className={pathname === "/studio" ? "active" : ""}>
+          <span>▶</span>
+          <small>Studio</small>
+        </Link>
+        <Link href="/live" className={pathname === "/live" ? "active" : ""}>
+          <span>◉</span>
+          <small>Gương Live</small>
+        </Link>
+      </nav>
     </div>
   );
 }

@@ -7,6 +7,7 @@ export type KinematicsSeries = {
   time_s: number[];
   knee_deg: (number | null)[];
   trunk_deg: (number | null)[];
+  joints?: (number[] | null)[];
 };
 
 type RepMarker = {

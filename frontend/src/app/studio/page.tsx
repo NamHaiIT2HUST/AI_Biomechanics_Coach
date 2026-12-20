@@ -3,7 +3,12 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { AppShell } from "../../components/AppShell";
+import { CoachChatPanel } from "../../components/CoachChatPanel";
+import { FormScoreRing } from "../../components/FormScoreRing";
 import { KinematicsChart, type KinematicsSeries } from "../../components/KinematicsChart";
+import { RepCompareCard } from "../../components/RepCompareCard";
+import { RepTimelineBar } from "../../components/RepTimelineBar";
+import { VideoSkeletonOverlay } from "../../components/VideoSkeletonOverlay";
 import { API, authHeaders, mediaUrlWithToken } from "../../lib/auth";
 
 type Rule = {
@@ -116,7 +121,7 @@ const statusText = {
 };
 const ruleStatusText = {
   finding: "Cần xem lại",
-  within_threshold: "Trong ngưỡng thử nghiệm",
+  within_threshold: "Đạt ngưỡng tham khảo",
   insufficient_data: "Chưa đủ dữ liệu",
 };
 const reasonText: Record<string, string> = {
@@ -145,6 +150,128 @@ const deg = (v: number | null) => (v == null ? "Không đo được" : `${v.toFi
 const sec = (v?: number) => (v == null ? "—" : `${v.toFixed(1)}s`);
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${Math.floor(s % 60).toString().padStart(2, "0")}.${Math.floor((s % 1) * 10)}`;
 
+function computeSessionScore(result: Result): number | null {
+  const reps = result.reps || [];
+  if (reps.length === 0) return null;
+  const depthPass =
+    reps.filter((r) => !r.assessment.some((a) => a.rule_id === "insufficient_depth" && a.status === "finding")).length /
+    reps.length;
+  const trunkPass =
+    reps.filter((r) => !r.assessment.some((a) => a.rule_id === "excessive_trunk_lean" && a.status === "finding")).length /
+    reps.length;
+  const smoothVals = reps
+    .map((r) => r.advanced_metrics?.smoothness_score)
+    .filter((v): v is number => typeof v === "number");
+  const smoothRatio = smoothVals.length > 0 ? smoothVals.reduce((a, b) => a + b, 0) / smoothVals.length / 100 : null;
+  let raw = smoothRatio != null ? depthPass * 45 + trunkPass * 35 + smoothRatio * 20 : depthPass * 55 + trunkPass * 45;
+  if (result.session_summary?.fatigue_indicator) raw -= 6;
+  return Math.max(0, Math.min(100, Math.round(raw)));
+}
+
+function buildBeginnerSummary(result: Result) {
+  const reps = result.reps || [];
+  if (reps.length === 0) {
+    return {
+      good: "Video đã được tải lên và kiểm tra khung xương thành công.",
+      priority: "Chưa phát hiện đủ 1 rep Squat hoàn chỉnh. Hãy kiểm tra góc quay ngang hông 90° hoặc thử chế độ đếm nhanh.",
+      drill: "Đặt điện thoại cách 2–3 m ngang hông, quay đủ từ đầu đến bàn chân và thử lại 3–5 rep chậm.",
+      tone: "warn" as const,
+    };
+  }
+  const depthBad = reps.filter((r) => r.assessment.some((a) => a.rule_id === "insufficient_depth" && a.status === "finding"));
+  const trunkBad = reps.filter((r) => r.assessment.some((a) => a.rule_id === "excessive_trunk_lean" && a.status === "finding"));
+  const goodDepthCount = reps.length - depthBad.length;
+  const goodTrunkCount = reps.length - trunkBad.length;
+
+  const goodParts: string[] = [`Hoàn thành ${reps.length} rep rõ ràng`];
+  if (goodDepthCount > 0) goodParts.push(`${goodDepthCount}/${reps.length} rep đạt độ sâu gối tốt`);
+  if (goodTrunkCount === reps.length) goodParts.push("giữ thân người ổn định suốt buổi");
+
+  if (depthBad.length > 0) {
+    const list = depthBad.map((r) => `Rep ${r.rep_id}`).join(", ");
+    return {
+      good: goodParts.join(" · ") + ".",
+      priority: `Độ sâu hơi nông ở ${list} (góc gối > 100°). Chỉ cần tập trung hạ hông thêm một chút trong biên độ thoải mái.`,
+      drill: "Bài bổ trợ: Goblet Squat ôm tạ nhẹ trước ngực, dừng 2 giây ở điểm đáy để quen cảm giác độ sâu.",
+      tone: "warn" as const,
+    };
+  }
+  if (trunkBad.length > 0) {
+    const list = trunkBad.map((r) => `Rep ${r.rep_id}`).join(", ");
+    return {
+      good: goodParts.join(" · ") + ".",
+      priority: `Thân người hơi đổ về trước ở ${list} (> 45°). Hãy hít sâu gồng chặt bụng và mở ngực trước khi hạ xuống.`,
+      drill: "Bài bổ trợ: Giãn cổ chân (Ankle Dorsiflexion) 5 phút và Squat chậm nhịp 3-1-1.",
+      tone: "warn" as const,
+    };
+  }
+  if (result.session_summary?.fatigue_indicator) {
+    return {
+      good: goodParts.join(" · ") + ".",
+      priority: "Các rep cuối hơi giảm tốc độ đẩy lên do mỏi cuối set. Hãy nghỉ đủ 90–120 giây giữa các hiệp.",
+      drill: "Giữ nhịp hạ xuống kiểm soát (2–3 giây) và đẩy lên dứt khoát.",
+      tone: "warn" as const,
+    };
+  }
+  return {
+    good: goodParts.join(" · ") + " — kỹ thuật rất đều và ổn định!",
+    priority: "Chưa có lỗi lớn nào so với ngưỡng thử nghiệm. Bạn có thể duy trì nhịp hiện tại và tăng dần độ ổn định.",
+    drill: "Tiếp tục khởi động khớp hông – cổ chân 5 phút trước mỗi buổi tập.",
+    tone: "ok" as const,
+  };
+}
+
+function AngleGauge({
+  label,
+  value,
+  threshold,
+  maxScale,
+  goodText,
+  warnText,
+}: {
+  label: string;
+  value: number | null;
+  threshold: number;
+  maxScale: number;
+  goodText: string;
+  warnText: string;
+}) {
+  if (value == null) {
+    return (
+      <div className="gauge-card">
+        <div className="gauge-top">
+          <span>{label}</span>
+          <b className="gauge-muted">Chưa đo được</b>
+        </div>
+        <div className="gauge-track" />
+      </div>
+    );
+  }
+  const isGood = value <= threshold;
+  const pct = Math.max(4, Math.min(98, (value / maxScale) * 100));
+  const markPct = Math.max(5, Math.min(95, (threshold / maxScale) * 100));
+
+  return (
+    <div className="gauge-card">
+      <div className="gauge-top">
+        <span>{label}</span>
+        <b className={isGood ? "gauge-ok" : "gauge-warn"}>
+          {value.toFixed(1)}° · {isGood ? goodText : warnText}
+        </b>
+      </div>
+      <div className="gauge-track">
+        <div className={`gauge-fill ${isGood ? "ok" : "warn"}`} style={{ width: `${pct}%` }} />
+        <div className="gauge-mark" style={{ left: `${markPct}%` }} title={`Ngưỡng tham chiếu ${threshold}°`} />
+      </div>
+      <div className="gauge-foot">
+        <span>0°</span>
+        <span>Ngưỡng tham chiếu ≤ {threshold}°</span>
+        <span>{maxScale}°</span>
+      </div>
+    </div>
+  );
+}
+
 function StudioInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -162,6 +289,8 @@ function StudioInner() {
   const [deleting, setDeleting] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [viewMode, setViewMode] = useState<"upload" | "studio">(queryId ? "studio" : "upload");
+  const [uiMode, setUiMode] = useState<"beginner" | "expert">("beginner");
+  const [showOverlay, setShowOverlay] = useState(true);
   const [videoTime, setVideoTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -171,7 +300,6 @@ function StudioInner() {
 
   const busy = submitting || deleting || job?.status === "queued" || job?.status === "processing";
 
-  // Load analysis when ?id=<uuid> is passed from Dashboard
   useEffect(() => {
     if (!queryId) return;
     let active = true;
@@ -295,11 +423,8 @@ function StudioInner() {
   function togglePlay() {
     const video = videoRef.current;
     if (!video) return;
-    if (video.paused) {
-      video.play().catch(() => {});
-    } else {
-      video.pause();
-    }
+    if (video.paused) video.play().catch(() => {});
+    else video.pause();
   }
 
   function stepFrame(delta: number) {
@@ -374,17 +499,36 @@ function StudioInner() {
   const videoUrl = job ? mediaUrlWithToken(`${API}/api/v1/analyses/${job.id}/video`) : "";
   const repSnapshotUrl = (repId: number) =>
     job ? mediaUrlWithToken(`${API}/api/v1/analyses/${job.id}/reps/${repId}/snapshot`) : "";
+  const hasOverlayJoints = Boolean(result?.kinematics_series?.joints?.some((j) => j != null));
+  const beginnerSummary = result ? buildBeginnerSummary(result) : null;
+  const sessionScore = result ? computeSessionScore(result) : null;
 
   const topActions = inStudio ? (
     <>
+      <div className="mode-toggle" role="group" aria-label="Chế độ hiển thị">
+        <button
+          type="button"
+          className={uiMode === "beginner" ? "active" : ""}
+          onClick={() => setUiMode("beginner")}
+        >
+          Dễ hiểu
+        </button>
+        <button
+          type="button"
+          className={uiMode === "expert" ? "active" : ""}
+          onClick={() => setUiMode("expert")}
+        >
+          Chuyên sâu
+        </button>
+      </div>
       <button type="button" className="top-btn" onClick={startNewAnalysis}>
-        + Phân tích video mới
+        + Video mới
       </button>
       <button type="button" className="top-btn" onClick={downloadResult}>
         Tải JSON
       </button>
       <button type="button" className="top-btn danger" disabled={deleting} onClick={deleteJob}>
-        {deleting ? "Đang xóa..." : "Xóa phiên"}
+        {deleting ? "Đang xóa..." : "Xóa"}
       </button>
     </>
   ) : null;
@@ -407,29 +551,29 @@ function StudioInner() {
                   <h1>
                     Tải video Squat.
                     <br />
-                    <em>Phân tích chuẩn khung hình.</em>
+                    <em>Hiểu ngay trong 5 giây.</em>
                   </h1>
                   <p>
-                    Phiên phân tích sẽ tự động lưu vào lịch sử tài khoản của bạn để theo dõi tiến bộ trên Dashboard.
+                    Hệ thống tự động vẽ khung xương trực tiếp lên video, phân tích từng rep bằng MediaPipe Heavy và cho phép hỏi đáp trực tiếp với HLV AI.
                   </p>
                 </div>
                 <div className="hero-visual" aria-hidden="true">
                   <div className="hero-visual-top">
-                    <span>LUỒNG XỬ LÝ AI</span>
-                    <b>33 LANDMARKS</b>
+                    <span>CÔNG NGHỆ ĐANG CHẠY</span>
+                    <b>CV + AI AGENT</b>
                   </div>
                   <div className="hero-stats" style={{ borderTop: 0, marginTop: 0, paddingTop: 0 }}>
                     <div>
                       <span>POSE</span>
-                      <strong>Heavy 3D</strong>
+                      <strong>33 Khớp</strong>
                     </div>
                     <div>
-                      <span>LỌC NHIỄU</span>
-                      <strong>Sav-Gol</strong>
+                      <span>OVERLAY</span>
+                      <strong>Live Canvas</strong>
                     </div>
                     <div>
-                      <span>LƯU TRỮ</span>
-                      <strong>Cá nhân</strong>
+                      <span>HLV AI</span>
+                      <strong>Chat 1-1</strong>
                     </div>
                   </div>
                 </div>
@@ -444,7 +588,7 @@ function StudioInner() {
                     </div>
                     <span className="pill">SQUAT</span>
                   </div>
-                  <p className="muted">Một góc quay bên hông rõ toàn thân giúp số đo chính xác nhất.</p>
+                  <p className="muted">Chọn video MP4/MOV quay ngang hông để hệ thống đo góc chuẩn nhất.</p>
 
                   <input
                     ref={fileRef}
@@ -480,7 +624,6 @@ function StudioInner() {
                       <option value="unknown">Chưa rõ góc quay</option>
                     </select>
                   </div>
-                  <p className="field-hint">Các số đo ngưỡng hiện hỗ trợ góc quay bên hông.</p>
 
                   <label className="field-label" htmlFor="count-mode">
                     Tốc độ đếm rep
@@ -501,9 +644,8 @@ function StudioInner() {
                     />
                     <span>Bổ sung rep hai bên (thử nghiệm)</span>
                   </label>
-                  <p className="field-hint">Chỉ bổ sung các rep rõ nét từ bên còn lại khi cả hai bên đủ dữ liệu.</p>
 
-                  <button className="primary" type="submit" disabled={!file || busy}>
+                  <button className="primary" style={{ marginTop: 14 }} type="submit" disabled={!file || busy}>
                     {busy ? "Đang xử lý..." : "Bắt đầu phân tích"}
                   </button>
 
@@ -522,19 +664,19 @@ function StudioInner() {
                 <section className="card results-card">
                   <div className="card-heading">
                     <div>
-                      <div className="overline">TRẠNG THÁI XỬ LÝ</div>
-                      <h2>Studio phân tích</h2>
+                      <div className="overline">HƯỚNG DẪN NHANH</div>
+                      <h2>Quay đúng để AI đo chuẩn ngay lần đầu</h2>
                     </div>
-                    <span className="result-index">SQUAT</span>
+                    <span className="result-index">4 BƯỚC</span>
                   </div>
 
-                  {(job?.status === "queued" || job?.status === "processing") ? (
+                  {job?.status === "queued" || job?.status === "processing" ? (
                     <div className="processing-panel" aria-live="polite">
                       <div className="processing-hero">
                         <div className="spinner-ring" aria-hidden="true" />
                         <div>
                           <strong>{statusText[job.status]}</strong>
-                          <p>Hệ thống đang chạy MediaPipe Heavy trên từng khung hình. Vui lòng đợi trong giây lát...</p>
+                          <p>Hệ thống đang trích xuất 33 khớp MediaPipe Heavy. Vui lòng đợi trong giây lát...</p>
                         </div>
                         <span className="elapsed-pill">{elapsedSec}s</span>
                       </div>
@@ -557,29 +699,32 @@ function StudioInner() {
                     </div>
                   ) : (
                     <div className="showcase-empty">
-                      <div className="showcase-stage">
-                        <div className="empty-symbol" aria-hidden="true">
-                          <svg viewBox="0 0 110 110" fill="none">
-                            <circle cx="55" cy="55" r="46" stroke="#c7dec3" strokeWidth="1.5" strokeDasharray="3 4" />
-                            <circle cx="55" cy="28" r="7" fill="#1e503a" />
-                            <path
-                              d="M55 37V58M55 44L38 51M55 44L72 51M55 58L41 75L44 92M55 58L69 75L66 92"
-                              stroke="#2d694c"
-                              strokeWidth="3.5"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                            <circle cx="41" cy="75" r="4.5" fill="#d8f370" stroke="#1e503a" strokeWidth="2" />
-                            <circle cx="69" cy="75" r="4.5" fill="#d8f370" stroke="#1e503a" strokeWidth="2" />
-                          </svg>
+                      <div className="filming-guide-grid">
+                        <div className="filming-tile">
+                          <i>1</i>
+                          <strong>Đặt máy ngang hông (90°)</strong>
+                          <p>Góc quay bên hông giúp AI đo chuẩn nhất độ sâu gối và độ ngả lưng.</p>
                         </div>
-                        <div className="showcase-copy">
-                          <h3>Sẵn sàng mở Biomechanics Studio</h3>
-                          <p>
-                            Sau khi phân tích hoàn tất, hệ thống sẽ tự chuyển sang Studio tương tác với đồ thị góc gối/thân,
-                            tua ±1 khung hình, ảnh đáy rep và tự động lưu vào Dashboard theo dõi của bạn.
-                          </p>
+                        <div className="filming-tile">
+                          <i>2</i>
+                          <strong>Khoảng cách 2 – 3 mét</strong>
+                          <p>Đảm bảo thấy trọn từ đỉnh đầu tới bàn chân kể cả khi xuống đáy.</p>
                         </div>
+                        <div className="filming-tile">
+                          <i>3</i>
+                          <strong>Đủ sáng &amp; gọn gàng</strong>
+                          <p>Tránh ngược sáng mạnh và không để vật cản che khớp gối, cổ chân.</p>
+                        </div>
+                        <div className="filming-tile">
+                          <i>4</i>
+                          <strong>Tốc độ 30 FPS trở lên</strong>
+                          <p>Quay 3–8 rep bình thường; AI sẽ tự đếm rep, vẽ khung xương và tư vấn.</p>
+                        </div>
+                      </div>
+                      <div className="showcase-note">
+                        <span>
+                          <b>Mẹo:</b> Sau khi phân tích xong, bạn có thể bấm <b>Hỏi HLV AI</b> để nhận giải thích tiếng Việt cực dễ hiểu.
+                        </span>
                       </div>
                     </div>
                   )}
@@ -590,15 +735,12 @@ function StudioInner() {
             <section className="studio-layout">
               <div className="studio-strip">
                 <div className="studio-file">
-                  <span className="pill">SQUAT STUDIO</span>
+                  <span className="pill">{uiMode === "beginner" ? "CHẾ ĐỘ DỄ HIỂU" : "CHẾ ĐỘ CHUYÊN SÂU"}</span>
                   <strong>{job?.original_filename || result?.video.filename || "Video phân tích"}</strong>
                   <small>
-                    {result?.video.duration_s.toFixed(1)}s · {result?.video.fps.toFixed(0)} FPS · Bên đo:{" "}
-                    {result?.pose.dominant_side === "right" ? "Phải" : "Trái"}
+                    {result?.video.duration_s.toFixed(1)}s · {result?.video.fps.toFixed(0)} FPS
                     {result?.video.estimated_camera_view &&
-                      ` · Góc ước lượng: ${viewNames[result.video.estimated_camera_view.estimated_view] || "Chưa rõ"} (${Math.round(
-                        result.video.estimated_camera_view.confidence * 100
-                      )}%)`}
+                      ` · Góc ước lượng: ${viewNames[result.video.estimated_camera_view.estimated_view] || "Chưa rõ"}`}
                   </small>
                 </div>
                 <div className="studio-kpis">
@@ -619,7 +761,25 @@ function StudioInner() {
                 </div>
               </div>
 
-              {result?.session_summary?.available && (
+              {beginnerSummary && uiMode === "beginner" && (
+                <div className={`five-sec-card has-ring ${beginnerSummary.tone}`}>
+                  <FormScoreRing score={sessionScore} size={96} label="ĐIỂM THAM KHẢO" />
+                  <div className="five-sec-col">
+                    <span className="five-sec-tag ok">● ĐIỂM LÀM TỐT</span>
+                    <p>{beginnerSummary.good}</p>
+                  </div>
+                  <div className="five-sec-col">
+                    <span className="five-sec-tag warn">● 1 ĐIỂM ƯU TIÊN SỬA</span>
+                    <p>{beginnerSummary.priority}</p>
+                  </div>
+                  <div className="five-sec-col">
+                    <span className="five-sec-tag drill">● GỢI Ý BUỔI TỚI</span>
+                    <p>{beginnerSummary.drill}</p>
+                  </div>
+                </div>
+              )}
+
+              {uiMode === "expert" && result?.session_summary?.available && (
                 <div className="session-bar">
                   <div className="session-bar-head">
                     <b>TỔNG QUAN CẢ SET ({result.session_summary.rep_count} REP)</b>
@@ -660,7 +820,7 @@ function StudioInner() {
 
               <div className="studio-grid">
                 <div className="card studio-stage">
-                  <div className="video-wrap studio-video">
+                  <div className="video-wrap studio-video video-overlay-host">
                     <video
                       ref={videoRef}
                       controls
@@ -669,6 +829,12 @@ function StudioInner() {
                       onTimeUpdate={(e) => setVideoTime(e.currentTarget.currentTime)}
                       onPlay={() => setIsPlaying(true)}
                       onPause={() => setIsPlaying(false)}
+                    />
+                    <VideoSkeletonOverlay
+                      videoRef={videoRef}
+                      series={result?.kinematics_series}
+                      enabled={showOverlay && hasOverlayJoints}
+                      currentTime={videoTime}
                     />
                   </div>
 
@@ -683,6 +849,15 @@ function StudioInner() {
                       <button type="button" className="pb-btn" onClick={() => stepFrame(1)}>
                         +1f ▶
                       </button>
+                      {hasOverlayJoints && (
+                        <button
+                          type="button"
+                          className={`pb-btn ${showOverlay ? "primary-sm" : ""}`}
+                          onClick={() => setShowOverlay((v) => !v)}
+                        >
+                          Khung xương: {showOverlay ? "BẬT" : "TẮT"}
+                        </button>
+                      )}
                       <span className="pb-clock">{fmtClock(videoTime)}</span>
                     </div>
                     <div className="pb-speeds">
@@ -700,7 +875,47 @@ function StudioInner() {
                     </div>
                   </div>
 
-                  {result?.kinematics_series && (
+                  {result && result.reps.length > 0 && (
+                    <RepTimelineBar
+                      reps={result.reps}
+                      duration={result.video.duration_s}
+                      currentTime={videoTime}
+                      activeRepId={activeRep?.rep_id ?? null}
+                      onSeek={(t) => seekTo(t)}
+                      onSelectRep={(id, t) => seekTo(t, id)}
+                    />
+                  )}
+
+                  {uiMode === "beginner" && activeRep && (
+                    <div className="beginner-gauges">
+                      <AngleGauge
+                        label={`Độ sâu gối (Rep ${activeRep.rep_id})`}
+                        value={activeRep.min_knee_angle}
+                        threshold={100}
+                        maxScale={150}
+                        goodText="Đủ sâu"
+                        warnText="Hơi nông"
+                      />
+                      <AngleGauge
+                        label={`Độ ngả thân (Rep ${activeRep.rep_id})`}
+                        value={activeRep.trunk_lean_at_bottom}
+                        threshold={45}
+                        maxScale={80}
+                        goodText="Thân ổn định"
+                        warnText="Hơi đổ người"
+                      />
+                      {result && (
+                        <RepCompareCard
+                          reps={result.reps}
+                          activeRep={activeRep}
+                          snapshotUrlFor={repSnapshotUrl}
+                          onSelectRep={(id, t) => seekTo(t, id)}
+                        />
+                      )}
+                    </div>
+                  )}
+
+                  {uiMode === "expert" && result?.kinematics_series && (
                     <KinematicsChart
                       series={result.kinematics_series}
                       reps={result.reps}
@@ -717,158 +932,148 @@ function StudioInner() {
                   )}
                 </div>
 
-                <aside className="card studio-inspector">
-                  <div className="inspector-head">
-                    <div>
-                      <div className="overline">CHI TIẾT THEO REP</div>
-                      <h3>{result && result.reps.length > 0 ? "Chọn rep để đối chiếu" : "Chưa có rep được phát hiện"}</h3>
-                    </div>
-                    {activeRep && (
-                      <button
-                        type="button"
-                        className="pb-btn primary-sm"
-                        onClick={() => seekTo(activeRep.bottom_time_s, activeRep.rep_id)}
-                      >
-                        Tới đáy {activeRep.bottom_time_s.toFixed(1)}s
-                      </button>
-                    )}
-                  </div>
+                <aside className="studio-right-stack">
+                  {job && <CoachChatPanel analysisId={job.id} />}
 
-                  {result && result.reps.length > 0 ? (
-                    <>
-                      <div className="rep-tabs" role="tablist">
-                        {result.reps.map((rep) => {
-                          const hasFinding = rep.assessment.some((r) => r.status === "finding");
-                          return (
-                            <button
-                              key={rep.rep_id}
-                              type="button"
-                              role="tab"
-                              aria-selected={activeRep?.rep_id === rep.rep_id}
-                              className={`rep-tab ${activeRep?.rep_id === rep.rep_id ? "active" : ""} ${hasFinding ? "has-finding" : ""}`}
-                              onClick={() => seekTo(rep.bottom_time_s, rep.rep_id)}
-                            >
-                              Rep {rep.rep_id}
-                              <small>{rep.bottom_time_s.toFixed(1)}s</small>
-                            </button>
-                          );
-                        })}
+                  {uiMode === "expert" && (
+                    <div className="card studio-inspector">
+                      <div className="inspector-head">
+                        <div>
+                          <div className="overline">CHI TIẾT KỸ THUẬT THEO REP</div>
+                          <h3>{result && result.reps.length > 0 ? "Chọn rep để đối chiếu" : "Chưa có rep được phát hiện"}</h3>
+                        </div>
+                        {activeRep && (
+                          <button
+                            type="button"
+                            className="pb-btn primary-sm"
+                            onClick={() => seekTo(activeRep.bottom_time_s, activeRep.rep_id)}
+                          >
+                            Tới đáy {activeRep.bottom_time_s.toFixed(1)}s
+                          </button>
+                        )}
                       </div>
 
-                      {activeRep && (
-                        <div className="inspector-body">
-                          {activeRep.has_snapshot && (
-                            <div className="snapshot-box">
-                              <img
-                                src={repSnapshotUrl(activeRep.rep_id)}
-                                alt={`Ảnh đáy Rep ${activeRep.rep_id}`}
-                                onClick={() => setZoomSnapshot(repSnapshotUrl(activeRep.rep_id))}
-                              />
-                              <button
-                                type="button"
-                                className="snapshot-zoom"
-                                onClick={() => setZoomSnapshot(repSnapshotUrl(activeRep.rep_id))}
-                              >
-                                Phóng to ảnh đáy
-                              </button>
-                            </div>
-                          )}
-
-                          <div className="inspector-metrics">
-                            <div>
-                              <span>GÓC GỐI ĐÁY</span>
-                              <strong>{deg(activeRep.min_knee_angle)}</strong>
-                            </div>
-                            <div>
-                              <span>NGẢ THÂN ĐÁY</span>
-                              <strong>{deg(activeRep.trunk_lean_at_bottom)}</strong>
-                            </div>
-                            <div>
-                              <span>HẠ / ĐẨY</span>
-                              <strong>
-                                {sec(activeRep.eccentric_duration_s)} / {sec(activeRep.concentric_duration_s)}
-                              </strong>
-                            </div>
+                      {result && result.reps.length > 0 ? (
+                        <>
+                          <div className="rep-tabs" role="tablist">
+                            {result.reps.map((rep) => {
+                              const hasFinding = rep.assessment.some((r) => r.status === "finding");
+                              return (
+                                <button
+                                  key={rep.rep_id}
+                                  type="button"
+                                  role="tab"
+                                  aria-selected={activeRep?.rep_id === rep.rep_id}
+                                  className={`rep-tab ${activeRep?.rep_id === rep.rep_id ? "active" : ""} ${hasFinding ? "has-finding" : ""}`}
+                                  onClick={() => seekTo(rep.bottom_time_s, rep.rep_id)}
+                                >
+                                  Rep {rep.rep_id}
+                                  <small>{rep.bottom_time_s.toFixed(1)}s</small>
+                                </button>
+                              );
+                            })}
                           </div>
 
-                          {activeRep.advanced_metrics && (
-                            <div className="adv-panel">
-                              <div className="adv-panel-head">
-                                <span>CHỈ SỐ SINH CƠ HỌC NÂNG CAO</span>
-                                {activeRep.advanced_metrics.alignment_pattern && (
-                                  <b>{alignText[activeRep.advanced_metrics.alignment_pattern] || "—"}</b>
-                                )}
-                              </div>
-                              <div className="adv-grid">
+                          {activeRep && (
+                            <div className="inspector-body">
+                              {activeRep.has_snapshot && (
+                                <div className="snapshot-box">
+                                  <img
+                                    src={repSnapshotUrl(activeRep.rep_id)}
+                                    alt={`Ảnh đáy Rep ${activeRep.rep_id}`}
+                                    onClick={() => setZoomSnapshot(repSnapshotUrl(activeRep.rep_id))}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="snapshot-zoom"
+                                    onClick={() => setZoomSnapshot(repSnapshotUrl(activeRep.rep_id))}
+                                  >
+                                    Phóng to ảnh đáy
+                                  </button>
+                                </div>
+                              )}
+
+                              <div className="inspector-metrics">
                                 <div>
-                                  <span>Góc ống chân</span>
-                                  <strong>{deg(activeRep.advanced_metrics.shin_angle_at_bottom_deg ?? null)}</strong>
+                                  <span>GÓC GỐI ĐÁY</span>
+                                  <strong>{deg(activeRep.min_knee_angle)}</strong>
                                 </div>
                                 <div>
-                                  <span>Lệch thân–ống chân</span>
-                                  <strong>{deg(activeRep.advanced_metrics.trunk_shin_diff_deg ?? null)}</strong>
+                                  <span>NGẢ THÂN ĐÁY</span>
+                                  <strong>{deg(activeRep.trunk_lean_at_bottom)}</strong>
                                 </div>
                                 <div>
-                                  <span>Độ mượt</span>
+                                  <span>HẠ / ĐẨY</span>
                                   <strong>
-                                    {activeRep.advanced_metrics.smoothness_score != null
-                                      ? `${activeRep.advanced_metrics.smoothness_score.toFixed(0)}/100`
-                                      : "—"}
+                                    {sec(activeRep.eccentric_duration_s)} / {sec(activeRep.concentric_duration_s)}
                                   </strong>
                                 </div>
                               </div>
+
+                              {activeRep.advanced_metrics && (
+                                <div className="adv-panel">
+                                  <div className="adv-panel-head">
+                                    <span>CHỈ SỐ SINH CƠ HỌC NÂNG CAO</span>
+                                    {activeRep.advanced_metrics.alignment_pattern && (
+                                      <b>{alignText[activeRep.advanced_metrics.alignment_pattern] || "—"}</b>
+                                    )}
+                                  </div>
+                                  <div className="adv-grid">
+                                    <div>
+                                      <span>Góc ống chân</span>
+                                      <strong>{deg(activeRep.advanced_metrics.shin_angle_at_bottom_deg ?? null)}</strong>
+                                    </div>
+                                    <div>
+                                      <span>Lệch thân–ống chân</span>
+                                      <strong>{deg(activeRep.advanced_metrics.trunk_shin_diff_deg ?? null)}</strong>
+                                    </div>
+                                    <div>
+                                      <span>Độ mượt</span>
+                                      <strong>
+                                        {activeRep.advanced_metrics.smoothness_score != null
+                                          ? `${activeRep.advanced_metrics.smoothness_score.toFixed(0)}/100`
+                                          : "—"}
+                                      </strong>
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+
+                              <div className="rules">
+                                {activeRep.assessment.map((rule) => (
+                                  <div className="rule" key={rule.rule_id}>
+                                    <div className="rule-title">
+                                      <strong>{ruleNames[rule.rule_id] || rule.name}</strong>
+                                      <span className={`rule-status ${rule.status}`}>{ruleStatusText[rule.status]}</span>
+                                    </div>
+                                    <p>
+                                      {rule.measured_value != null
+                                        ? `Số đo ${rule.measured_value.toFixed(1)}° · Ngưỡng ${rule.benchmark_value.toFixed(1)}°`
+                                        : reasonText[rule.reason || ""] || "Không có số đo đủ tin cậy."}
+                                    </p>
+                                    {rule.status === "finding" && <p className="cue">{cues[rule.rule_id] || ""}</p>}
+                                  </div>
+                                ))}
+                              </div>
                             </div>
                           )}
-
-                          <div className="rules">
-                            {activeRep.assessment.map((rule) => (
-                              <div className="rule" key={rule.rule_id}>
-                                <div className="rule-title">
-                                  <strong>{ruleNames[rule.rule_id] || rule.name}</strong>
-                                  <span className={`rule-status ${rule.status}`}>{ruleStatusText[rule.status]}</span>
-                                </div>
-                                <p>
-                                  {rule.measured_value != null
-                                    ? `Số đo ${rule.measured_value.toFixed(1)}° · Ngưỡng ${rule.benchmark_value.toFixed(1)}°`
-                                    : reasonText[rule.reason || ""] || "Không có số đo đủ tin cậy."}
-                                </p>
-                                {rule.status === "finding" && <p className="cue">{cues[rule.rule_id] || ""}</p>}
-                              </div>
-                            ))}
-                          </div>
-
-                          {activeRep.coaching_insights && activeRep.coaching_insights.length > 0 && (
-                            <div className="coach-box">
-                              <div className="coach-box-title">Gợi ý chỉnh sửa &amp; bài tập tham khảo</div>
-                              {activeRep.coaching_insights.map((item, idx) => (
-                                <div className="coach-item" key={`${item.focus}-${idx}`}>
-                                  <strong>{item.cue}</strong>
-                                  <p>{item.drill}</p>
-                                </div>
+                        </>
+                      ) : (
+                        <div className="message caution">
+                          Không phát hiện rep đạt điều kiện trong video này.
+                          {candidates.length > 0 && (
+                            <div className="candidate-links">
+                              {candidates.map((c, idx) => (
+                                <button type="button" key={c.bottom_frame} onClick={() => seekTo(c.bottom_time_s)}>
+                                  Chuyển động #{idx + 1} · {c.bottom_time_s.toFixed(1)}s
+                                </button>
                               ))}
                             </div>
                           )}
                         </div>
                       )}
-                    </>
-                  ) : (
-                    <div className="message caution">
-                      Không phát hiện rep đạt điều kiện trong video này.
-                      {candidates.length > 0 && (
-                        <div className="candidate-links">
-                          {candidates.map((c, idx) => (
-                            <button type="button" key={c.bottom_frame} onClick={() => seekTo(c.bottom_time_s)}>
-                              Chuyển động #{idx + 1} · {c.bottom_time_s.toFixed(1)}s
-                            </button>
-                          ))}
-                        </div>
-                      )}
                     </div>
                   )}
-
-                  <p className="disclaimer">
-                    Các ngưỡng đang ở mức thử nghiệm; kết quả chỉ hỗ trợ tham khảo kỹ thuật, không phải chẩn đoán y khoa.
-                  </p>
                 </aside>
               </div>
             </section>
