@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { BrandLogo } from "../../components/BrandLogo";
 import { loginUser } from "../../lib/auth";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") || "/dashboard";
+  const explicitNext = searchParams.get("next");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -20,8 +21,10 @@ function LoginForm() {
     setError(null);
     setSubmitting(true);
     try {
-      await loginUser(email, password);
-      router.push(nextPath.startsWith("/") ? nextPath : "/dashboard");
+      const auth = await loginUser(email, password);
+      const fallback = auth.user.role === "admin" ? "/admin" : "/dashboard";
+      const target = explicitNext && explicitNext.startsWith("/") ? explicitNext : fallback;
+      router.push(target);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Đăng nhập không thành công.");
     } finally {
@@ -29,17 +32,21 @@ function LoginForm() {
     }
   }
 
+  function fillDemo(demoEmail: string, demoPassword: string) {
+    setEmail(demoEmail);
+    setPassword(demoPassword);
+    setError(null);
+  }
+
   return (
     <div className="auth-page">
       <div className="auth-shell">
         <div className="auth-aside">
           <Link href="/" className="brand brand-link">
-            <div className="brand-mark">
-              B<span>•</span>
-            </div>
+            <BrandLogo size={40} />
             <div>
               <strong>BIOMECHANICS COACH</strong>
-              <small>SOICT • HUST • PROJECT 3</small>
+              <small>AI FITNESS PLATFORM</small>
             </div>
           </Link>
 
@@ -108,6 +115,28 @@ function LoginForm() {
               {submitting ? "Đang đăng nhập..." : "Đăng nhập"}
             </button>
           </form>
+
+          <div className="demo-accounts-box">
+            <span>TÀI KHOẢN THỬ NGHIỆM (NHẤN ĐỂ ĐIỀN NHANH)</span>
+            <div className="demo-accounts-grid">
+              <button
+                type="button"
+                className="demo-account-btn"
+                onClick={() => fillDemo("admin@biomechanics.local", "Admin123!")}
+              >
+                <b>Admin (Quản trị)</b>
+                <small>admin@biomechanics.local</small>
+              </button>
+              <button
+                type="button"
+                className="demo-account-btn"
+                onClick={() => fillDemo("user@biomechanics.local", "User123!")}
+              >
+                <b>User (Người tập mẫu)</b>
+                <small>user@biomechanics.local</small>
+              </button>
+            </div>
+          </div>
 
           <p className="auth-switch">
             Chưa có tài khoản? <Link href="/register">Đăng ký ngay</Link>

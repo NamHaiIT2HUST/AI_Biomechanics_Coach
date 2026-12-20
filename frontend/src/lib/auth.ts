@@ -3,12 +3,15 @@ const TOKEN_KEY = "biomechanics:auth-token";
 
 export type FitnessLevel = "beginner" | "intermediate" | "advanced";
 
+export type UserRole = "user" | "admin";
+
 export type User = {
   id: string;
   email: string;
   full_name: string;
   height_cm: number | null;
   fitness_level: FitnessLevel;
+  role: UserRole;
   created_at: string;
 };
 

@@ -5,12 +5,14 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.admin import router as admin_router
 from app.api.analyses import router
 from app.api.auth import router as auth_router
 from app.api.coach import router as coach_router
 from app.config import settings
 from app.core.pipeline import analyze_squat_video
 from app.services.analysis_store import AnalysisStore
+from app.services.seed import seed_demo_data
 
 
 def create_app(*, storage_dir: Path | None = None, runner=None, max_upload_bytes: int | None = None):
@@ -18,6 +20,8 @@ def create_app(*, storage_dir: Path | None = None, runner=None, max_upload_bytes
     async def lifespan(app: FastAPI):
         store = AnalysisStore(Path(storage_dir) if storage_dir is not None else settings.ANALYSES_DIR)
         store.mark_interrupted()
+        if storage_dir is None:
+            seed_demo_data(store)
         app.state.analysis_store = store
         app.state.analysis_runner = runner if runner is not None else analyze_squat_video
         app.state.max_upload_bytes = max_upload_bytes if max_upload_bytes is not None else settings.MAX_UPLOAD_BYTES
@@ -34,6 +38,7 @@ def create_app(*, storage_dir: Path | None = None, runner=None, max_upload_bytes
     app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:3000', 'http://127.0.0.1:3000'],
                        allow_credentials=True, allow_methods=['GET', 'POST', 'PATCH', 'DELETE'], allow_headers=['*'])
     app.include_router(auth_router)
+    app.include_router(admin_router)
     app.include_router(coach_router)
     app.include_router(router)
 

@@ -9,6 +9,7 @@ from app.services.auth import hash_password, normalize_email, verify_password
 
 router = APIRouter(prefix='/api/v1/auth', tags=['auth'])
 FitnessLevel = Literal['beginner', 'intermediate', 'advanced']
+UserRole = Literal['user', 'admin']
 
 
 class UserPublic(BaseModel):
@@ -17,6 +18,7 @@ class UserPublic(BaseModel):
     full_name: str
     height_cm: float | None = None
     fitness_level: FitnessLevel = 'beginner'
+    role: UserRole = 'user'
     created_at: str
 
 
@@ -52,6 +54,7 @@ def to_user_public(row: dict) -> UserPublic:
         full_name=row['full_name'],
         height_cm=row.get('height_cm'),
         fitness_level=row.get('fitness_level') or 'beginner',
+        role=row.get('role') or 'user',
         created_at=row['created_at'],
     )
 
@@ -83,6 +86,16 @@ def require_user(request: Request) -> dict:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail='Vui lòng đăng nhập để tiếp tục.',
             headers={'WWW-Authenticate': 'Bearer'},
+        )
+    return user
+
+
+def require_admin(request: Request) -> dict:
+    user = require_user(request)
+    if (user.get('role') or 'user') != 'admin':
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail='Chỉ tài khoản quản trị viên (Admin) mới có quyền truy cập mục này.',
         )
     return user
 

@@ -3,16 +3,18 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { BrandLogo } from "./BrandLogo";
 import { fetchCurrentUser, fitnessLevelLabels, logoutUser, type User } from "../lib/auth";
 
 type AppShellProps = {
   breadcrumb: string;
   topActions?: ReactNode;
   contentClassName?: string;
+  requireAdmin?: boolean;
   children: (ctx: { user: User; setUser: (u: User) => void }) => ReactNode;
 };
 
-export function AppShell({ breadcrumb, topActions, contentClassName, children }: AppShellProps) {
+export function AppShell({ breadcrumb, topActions, contentClassName, requireAdmin = false, children }: AppShellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
@@ -26,13 +28,17 @@ export function AppShell({ breadcrumb, topActions, contentClassName, children }:
         router.replace(`/login?next=${encodeURIComponent(pathname || "/dashboard")}`);
         return;
       }
+      if (requireAdmin && u.role !== "admin") {
+        router.replace("/dashboard");
+        return;
+      }
       setUser(u);
       setChecking(false);
     });
     return () => {
       active = false;
     };
-  }, [router, pathname]);
+  }, [router, pathname, requireAdmin]);
 
   async function handleLogout() {
     await logoutUser();
@@ -59,27 +65,32 @@ export function AppShell({ breadcrumb, topActions, contentClassName, children }:
     <div className="shell">
       <aside className="sidebar">
         <Link href="/" className="brand brand-link">
-          <div className="brand-mark">
-            B<span>•</span>
-          </div>
+          <BrandLogo size={40} />
           <div>
             <strong>BIOMECHANICS</strong>
-            <small>COACH / PROJECT 3</small>
+            <small>COACH / AI PLATFORM</small>
           </div>
         </Link>
 
-        <div className="side-label">HỆ THỐNG THEO DÕI</div>
+        <div className="side-label">{user.role === "admin" ? "QUẢN TRỊ & HỆ THỐNG" : "HỆ THỐNG THEO DÕI"}</div>
         <nav className="side-nav-list" aria-label="Điều hướng chính">
-          {["/dashboard", "/studio", "/live"].includes(pathname || "") && (
-            <span
-              className="side-nav-slider"
-              style={{
-                transform: `translateY(${
-                  (["/dashboard", "/studio", "/live"].indexOf(pathname || "/dashboard")) * 54
-                }px)`,
-              }}
-              aria-hidden="true"
-            />
+          {(() => {
+            const routes = user.role === "admin" ? ["/admin", "/dashboard", "/studio", "/live"] : ["/dashboard", "/studio", "/live"];
+            const activeIdx = routes.indexOf(pathname || "");
+            return activeIdx >= 0 ? (
+              <span
+                className="side-nav-slider"
+                style={{ transform: `translateY(${activeIdx * 54}px)` }}
+                aria-hidden="true"
+              />
+            ) : null;
+          })()}
+          {user.role === "admin" && (
+            <Link href="/admin" className={`nav-btn ${pathname === "/admin" ? "nav-active" : ""}`}>
+              <span className="nav-icon">◈</span>
+              Quản trị học viên
+              {pathname === "/admin" && <span className="nav-dot" />}
+            </Link>
           )}
           <Link href="/dashboard" className={`nav-btn ${pathname === "/dashboard" ? "nav-active" : ""}`}>
             <span className="nav-icon">◫</span>
@@ -107,7 +118,7 @@ export function AppShell({ breadcrumb, topActions, contentClassName, children }:
             <div className="side-avatar">{initials || "U"}</div>
             <div className="side-user-meta">
               <strong>{user.full_name}</strong>
-              <small>{fitnessLevelLabels[user.fitness_level]}</small>
+              <small>{user.role === "admin" ? "Quản trị viên (Admin)" : fitnessLevelLabels[user.fitness_level]}</small>
             </div>
           </div>
           <button type="button" className="side-logout-btn" onClick={handleLogout}>

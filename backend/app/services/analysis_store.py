@@ -35,6 +35,7 @@ class AnalysisStore:
                 password_hash TEXT NOT NULL,
                 height_cm REAL,
                 fitness_level TEXT NOT NULL DEFAULT 'beginner',
+                role TEXT NOT NULL DEFAULT 'user',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )''')
@@ -57,7 +58,12 @@ class AnalysisStore:
                 user_id TEXT,
                 original_filename TEXT
             )''')
-            # Additive migration for existing databases created before auth support.
+            # Additive migration for existing databases created before auth/role support.
+            user_cols = {
+                row['name'] for row in conn.execute('PRAGMA table_info(users)').fetchall()
+            }
+            if 'role' not in user_cols:
+                conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
             existing_cols = {
                 row['name'] for row in conn.execute('PRAGMA table_info(analyses)').fetchall()
             }
@@ -96,17 +102,26 @@ class AnalysisStore:
         password_hash: str,
         height_cm: float | None = None,
         fitness_level: str = 'beginner',
+        role: str = 'user',
     ) -> dict:
         user_id = str(uuid4())
         ts = now()
         with self.connect() as conn:
             conn.execute(
-                '''INSERT INTO users (id, email, full_name, password_hash, height_cm, fitness_level, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
-                (user_id, email, full_name, password_hash, height_cm, fitness_level, ts, ts),
+                '''INSERT INTO users (id, email, full_name, password_hash, height_cm, fitness_level, role, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                (user_id, email, full_name, password_hash, height_cm, fitness_level, role, ts, ts),
             )
             row = conn.execute('SELECT * FROM users WHERE id=?', (user_id,)).fetchone()
         return dict(row)
+
+    def list_users(self, *, role: str | None = None) -> list[dict]:
+        with self.connect() as conn:
+            if role:
+                rows = conn.execute('SELECT * FROM users WHERE role=? ORDER BY created_at DESC', (role,)).fetchall()
+            else:
+                rows = conn.execute('SELECT * FROM users ORDER BY created_at DESC').fetchall()
+        return [dict(row) for row in rows]
 
     def get_user_by_email(self, email: str) -> dict | None:
         with self.connect() as conn:

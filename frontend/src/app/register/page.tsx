@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { BrandLogo } from "../../components/BrandLogo";
 import { registerUser, type FitnessLevel } from "../../lib/auth";
 
 export default function RegisterPage() {
@@ -45,12 +46,10 @@ export default function RegisterPage() {
       <div className="auth-shell">
         <div className="auth-aside">
           <Link href="/" className="brand brand-link">
-            <div className="brand-mark">
-              B<span>•</span>
-            </div>
+            <BrandLogo size={40} />
             <div>
               <strong>BIOMECHANICS COACH</strong>
-              <small>SOICT • HUST • PROJECT 3</small>
+              <small>AI FITNESS PLATFORM</small>
             </div>
           </Link>
 
