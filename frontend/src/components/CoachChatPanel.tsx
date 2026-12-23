@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { API, authHeaders } from "../lib/auth";
+import { apiFetch } from "../lib/auth";
+import { CoachAvatar3D, type CoachAvatarState, type CoachMood } from "./CoachAvatar3D";
 
 type ChatMessage = {
   id: string;
@@ -21,8 +22,18 @@ function providerLabel(provider: string): string {
   return "Coach Offline";
 }
 
+function inferMood(text: string): CoachMood {
+  const low = text.toLowerCase();
+  if (low.includes("hơi nông") || low.includes("đổ về trước") || low.includes("mỏi") || low.includes("cần sửa")) {
+    return "caution";
+  }
+  if (low.includes("tốt") || low.includes("đạt") || low.includes("ổn định")) {
+    return "positive";
+  }
+  return "neutral";
+}
+
 function renderFormatted(text: string) {
-  // Lightweight bold + newline rendering without external markdown dependency
   return text.split("\n").map((line, idx) => {
     const parts = line.split(/(\*\*[^*]+\*\*)/g);
     return (
@@ -46,13 +57,29 @@ export function CoachChatPanel({ analysisId }: Props) {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Smooth typewriter reveal for newest assistant message
+  const [streamingId, setStreamingId] = useState<string | null>(null);
+  const [streamLen, setStreamLen] = useState(0);
+  const [isVoicing, setIsVoicing] = useState(false);
+
   const listRef = useRef<HTMLDivElement>(null);
+
+  // Stop speech on unmount
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
-    fetch(`${API}/api/v1/analyses/${analysisId}/coach/messages`, { headers: authHeaders() })
+    setStreamingId(null);
+    apiFetch(`/api/v1/analyses/${analysisId}/coach/messages`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error("Không thể tải hội thoại HLV AI."))))
       .then((data) => {
         if (!active) return;
@@ -60,16 +87,18 @@ export function CoachChatPanel({ analysisId }: Props) {
         setMessages(msgs);
         setQuickPrompts((data.quick_prompts || []) as string[]);
         if (msgs.length === 0) {
-          // Auto-generate friendly initial summary once
           setSending(true);
-          fetch(`${API}/api/v1/analyses/${analysisId}/coach/summary`, {
+          apiFetch(`/api/v1/analyses/${analysisId}/coach/summary`, {
             method: "POST",
-            headers: authHeaders(),
           })
             .then((r) => (r.ok ? r.json() : Promise.reject(new Error("Không thể tạo tóm tắt HLV AI."))))
             .then((sumData) => {
               if (!active) return;
-              if (sumData.assistant_message) setMessages([sumData.assistant_message]);
+              if (sumData.assistant_message) {
+                setMessages([sumData.assistant_message]);
+                setStreamingId(sumData.assistant_message.id);
+                setStreamLen(0);
+              }
             })
             .catch(() => {})
             .finally(() => {
@@ -88,11 +117,29 @@ export function CoachChatPanel({ analysisId }: Props) {
     };
   }, [analysisId]);
 
+  // Animate streaming text reveal smoothly
+  useEffect(() => {
+    if (!streamingId) return;
+    const target = messages.find((m) => m.id === streamingId);
+    if (!target) {
+      setStreamingId(null);
+      return;
+    }
+    if (streamLen >= target.content.length) {
+      setStreamingId(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setStreamLen((n) => Math.min(target.content.length, n + 7));
+    }, 18);
+    return () => clearTimeout(timer);
+  }, [streamingId, streamLen, messages]);
+
   useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
-  }, [messages, sending]);
+  }, [messages, sending, streamLen]);
 
   async function sendQuestion(text: string) {
     const trimmed = text.trim();
@@ -100,10 +147,14 @@ export function CoachChatPanel({ analysisId }: Props) {
     setSending(true);
     setError(null);
     setInput("");
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      setIsVoicing(false);
+    }
     try {
-      const res = await fetch(`${API}/api/v1/analyses/${analysisId}/coach/chat`, {
+      const res = await apiFetch(`/api/v1/analyses/${analysisId}/coach/chat`, {
         method: "POST",
-        headers: authHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: trimmed }),
       });
       if (!res.ok) throw new Error("HLV AI tạm thời không phản hồi được. Hãy thử lại.");
@@ -113,6 +164,10 @@ export function CoachChatPanel({ analysisId }: Props) {
         ...(data.user_message ? [data.user_message] : []),
         ...(data.assistant_message ? [data.assistant_message] : []),
       ]);
+      if (data.assistant_message) {
+        setStreamingId(data.assistant_message.id);
+        setStreamLen(0);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể gửi câu hỏi.");
     } finally {
@@ -120,37 +175,88 @@ export function CoachChatPanel({ analysisId }: Props) {
     }
   }
 
+  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant") || null;
+
+  function toggleVoice() {
+    if (typeof window === "undefined" || !("speechSynthesis" in window) || !lastAssistant) return;
+    if (isVoicing) {
+      window.speechSynthesis.cancel();
+      setIsVoicing(false);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const cleanText = lastAssistant.content.replace(/\*\*/g, "").replace(/[#*`]/g, "");
+    const utter = new SpeechSynthesisUtterance(cleanText);
+    utter.lang = "vi-VN";
+    utter.rate = 1.04;
+    utter.onend = () => setIsVoicing(false);
+    utter.onerror = () => setIsVoicing(false);
+    setIsVoicing(true);
+    window.speechSynthesis.speak(utter);
+  }
+
+  const avatarState: CoachAvatarState =
+    loading || sending ? "thinking" : streamingId || isVoicing ? "speaking" : "idle";
+  const avatarMood: CoachMood = lastAssistant ? inferMood(lastAssistant.content) : "neutral";
+  const provLabel = lastAssistant ? providerLabel(lastAssistant.provider) : "Gemini / OpenAI";
+
+  async function regenerateSummary() {
+    if (sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      const res = await apiFetch(`/api/v1/analyses/${analysisId}/coach/summary?force=true`, { method: "POST" });
+      if (!res.ok) throw new Error("Không thể tạo lại tóm tắt.");
+      const data = await res.json();
+      if (data.assistant_message) {
+        setMessages([data.assistant_message]);
+        setStreamingId(data.assistant_message.id);
+        setStreamLen(0);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể làm mới tóm tắt.");
+    } finally {
+      setSending(false);
+    }
+  }
+
   return (
     <div className="coach-chat-card">
-      <div className="coach-chat-head">
-        <div>
-          <div className="overline">TRỢ LÝ HLV AI AGENT</div>
-          <h3>Hỏi đáp trực tiếp theo số đo của bạn</h3>
-        </div>
-        {messages.length > 0 && (
-          <span className="coach-provider-pill">
-            {providerLabel(messages[messages.length - 1].provider)}
-          </span>
-        )}
+      <CoachAvatar3D
+        state={avatarState}
+        mood={avatarMood}
+        providerLabel={provLabel}
+        isVoicing={isVoicing}
+        onToggleVoice={toggleVoice}
+        canVoice={Boolean(lastAssistant)}
+      />
+      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: -4 }}>
+        <button type="button" className="v2-act-del" disabled={sending} onClick={regenerateSummary}>
+          ↻ Phân tích lại tóm tắt
+        </button>
       </div>
 
       <div ref={listRef} className="coach-chat-list">
         {loading ? (
-          <div className="coach-typing">Đang tải nhận xét từ HLV AI...</div>
+          <div className="coach-typing">Đang tải nhận xét từ HLV AI 3D...</div>
         ) : messages.length === 0 && !sending ? (
-          <div className="coach-typing">Hãy đặt câu hỏi hoặc chọn 1 gợi ý bên dưới để HLV AI giải thích buổi tập.</div>
+          <div className="coach-typing">Chọn 1 gợi ý bên dưới hoặc đặt câu hỏi để HLV AI phân tích.</div>
         ) : (
-          messages.map((msg) => (
-            <div key={msg.id} className={`coach-bubble ${msg.role}`}>
-              <div className="coach-bubble-meta">
-                <b>{msg.role === "assistant" ? "HLV AI" : "Bạn"}</b>
-                {msg.role === "assistant" && <span>{providerLabel(msg.provider)}</span>}
+          messages.map((msg) => {
+            const displayContent =
+              msg.id === streamingId ? msg.content.slice(0, streamLen) + "▌" : msg.content;
+            return (
+              <div key={msg.id} className={`coach-bubble ${msg.role}`}>
+                <div className="coach-bubble-meta">
+                  <b>{msg.role === "assistant" ? "HLV AI" : "Bạn"}</b>
+                  {msg.role === "assistant" && <span>{providerLabel(msg.provider)}</span>}
+                </div>
+                <div className="coach-bubble-body">{renderFormatted(displayContent)}</div>
               </div>
-              <div className="coach-bubble-body">{renderFormatted(msg.content)}</div>
-            </div>
-          ))
+            );
+          })
         )}
-        {sending && <div className="coach-typing">HLV AI đang đọc số đo JSON và trả lời...</div>}
+        {sending && <div className="coach-typing">HLV AI 3D đang đọc số đo JSON và tổng hợp phản hồi...</div>}
       </div>
 
       {quickPrompts.length > 0 && (
@@ -164,7 +270,7 @@ export function CoachChatPanel({ analysisId }: Props) {
       )}
 
       {error && (
-        <div className="message error" style={{ marginTop: 8 }}>
+        <div className="app-alert-error" style={{ marginTop: 4 }}>
           {error}
         </div>
       )}
@@ -179,12 +285,12 @@ export function CoachChatPanel({ analysisId }: Props) {
         <input
           type="text"
           className="text-input"
-          placeholder="Hỏi HLV AI (VD: Tại sao rep 2 hơi nông?)..."
+          placeholder="Hỏi HLV AI (VD: Rep nào tốt nhất?)..."
           value={input}
           disabled={sending}
           onChange={(e) => setInput(e.target.value)}
         />
-        <button type="submit" className="btn-solid" disabled={sending || !input.trim()}>
+        <button type="submit" className="app-btn-primary" disabled={sending || !input.trim()}>
           Gửi
         </button>
       </form>
