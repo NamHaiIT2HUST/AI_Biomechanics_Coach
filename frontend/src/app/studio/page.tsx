@@ -955,7 +955,9 @@ function StudioInner() {
                     </button>
                   </div>
 
-                  {rightTab === "coach" && job && <CoachChatPanel analysisId={job.id} />}
+                  {rightTab === "coach" && job && (
+                    <CoachChatPanel analysisId={job.id} onSeekRep={(repId, timeS) => seekTo(timeS, repId)} />
+                  )}
 
                   {rightTab === "details" && (
                     <div className="card studio-inspector">

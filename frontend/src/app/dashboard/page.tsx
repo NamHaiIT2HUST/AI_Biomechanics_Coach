@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "../../components/AppShell";
 import { FormScoreRing } from "../../components/FormScoreRing";
+import { OnboardingGuideModal } from "../../components/OnboardingGuideModal";
 import {
   apiFetch,
   changePassword,
@@ -165,6 +166,7 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   const [editingProfile, setEditingProfile] = useState(false);
   const [fullName, setFullName] = useState(user.full_name);
@@ -197,6 +199,21 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (loading || typeof window === "undefined") return;
+    const key = `bmc_onboarded_${user.id}`;
+    if (!window.localStorage.getItem(key) && (summary?.total_sessions ?? 0) === 0) {
+      setShowOnboarding(true);
+    }
+  }, [loading, summary?.total_sessions, user.id]);
+
+  function closeOnboarding() {
+    setShowOnboarding(false);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(`bmc_onboarded_${user.id}`, "1");
+    }
+  }
 
   async function handleDelete(id: string) {
     setConfirmDeleteId(null);
@@ -259,6 +276,9 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
           </p>
         </div>
         <div className="v2-head-actions">
+          <button type="button" className="app-btn-ghost" onClick={() => setShowOnboarding(true)}>
+            ? Hướng dẫn
+          </button>
           <button type="button" className="app-btn-ghost" onClick={() => setEditingProfile((v) => !v)}>
             {editingProfile ? "Đóng hồ sơ" : "Hồ sơ"}
           </button>
@@ -267,6 +287,8 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
           </Link>
         </div>
       </div>
+
+      <OnboardingGuideModal userName={user.full_name} open={showOnboarding} onClose={closeOnboarding} />
 
       {/* Progressive Disclosure Profile & Password Drawer */}
       {editingProfile && (
@@ -319,6 +341,43 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
         </div>
       ) : (
         <>
+          {(summary?.total_sessions ?? 0) === 0 && (
+            <section className="v2-card onb-strip">
+              <div className="onb-strip-head">
+                <div>
+                  <span className="overline">BẮT ĐẦU NHANH CHO TÀI KHOẢN MỚI</span>
+                  <h3>Chỉ 3 bước để có báo cáo Squat đầu tiên của bạn</h3>
+                </div>
+                <button type="button" className="app-btn-ghost" onClick={() => setShowOnboarding(true)}>
+                  Xem hướng dẫn chi tiết
+                </button>
+              </div>
+              <div className="onb-strip-steps">
+                <div className="onb-step-pill">
+                  <b>1</b>
+                  <div>
+                    <strong>Quay góc ngang hông 90°</strong>
+                    <span>Cách máy 2–3 m, thấy trọn đầu tới bàn chân.</span>
+                  </div>
+                </div>
+                <div className="onb-step-pill">
+                  <b>2</b>
+                  <div>
+                    <strong>Tải video hoặc mở Gương Live</strong>
+                    <span>AI tự đếm rep, vẽ 33 khớp và đo góc gối – lưng.</span>
+                  </div>
+                </div>
+                <div className="onb-step-pill">
+                  <b>3</b>
+                  <div>
+                    <strong>Nhận bài bổ trợ từ HLV AI</strong>
+                    <span>Bấm chip Rep để tua video đúng điểm đáy cần sửa.</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* Asymmetric Bento Top Row: Unified Score Card + Trend Chart */}
           <div className="v2-bento-top">
             <section className="v2-card v2-score-bento">

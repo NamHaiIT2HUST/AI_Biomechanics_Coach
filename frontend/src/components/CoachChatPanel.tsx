@@ -12,8 +12,35 @@ type ChatMessage = {
   created_at: string;
 };
 
+type CitedRep = {
+  rep_id: number;
+  bottom_time_s: number;
+  label: string;
+};
+
+type CoachBrief = {
+  verdict_tone: "positive" | "caution" | "neutral";
+  headline: string;
+  good_points: string[];
+  priority_fix: {
+    title: string;
+    detail: string;
+    cited_reps: CitedRep[];
+  };
+  recommended_drill: {
+    id: string;
+    name: string;
+    prescription: string;
+    how_to: string;
+    rationale: string;
+    citation: string;
+  };
+  confidence_note: string | null;
+};
+
 type Props = {
   analysisId: string;
+  onSeekRep?: (repId: number, timeS: number) => void;
 };
 
 function providerLabel(provider: string): string {
@@ -50,9 +77,11 @@ function renderFormatted(text: string) {
   });
 }
 
-export function CoachChatPanel({ analysisId }: Props) {
+export function CoachChatPanel({ analysisId, onSeekRep }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [quickPrompts, setQuickPrompts] = useState<string[]>([]);
+  const [brief, setBrief] = useState<CoachBrief | null>(null);
+  const [showBrief, setShowBrief] = useState(true);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -86,6 +115,7 @@ export function CoachChatPanel({ analysisId }: Props) {
         const msgs = (data.messages || []) as ChatMessage[];
         setMessages(msgs);
         setQuickPrompts((data.quick_prompts || []) as string[]);
+        if (data.brief) setBrief(data.brief as CoachBrief);
         if (msgs.length === 0) {
           setSending(true);
           apiFetch(`/api/v1/analyses/${analysisId}/coach/summary`, {
@@ -94,6 +124,8 @@ export function CoachChatPanel({ analysisId }: Props) {
             .then((r) => (r.ok ? r.json() : Promise.reject(new Error("Không thể tạo tóm tắt HLV AI."))))
             .then((sumData) => {
               if (!active) return;
+              if (sumData.brief) setBrief(sumData.brief as CoachBrief);
+              if (sumData.quick_prompts) setQuickPrompts(sumData.quick_prompts as string[]);
               if (sumData.assistant_message) {
                 setMessages([sumData.assistant_message]);
                 setStreamingId(sumData.assistant_message.id);
@@ -197,7 +229,7 @@ export function CoachChatPanel({ analysisId }: Props) {
 
   const avatarState: CoachAvatarState =
     loading || sending ? "thinking" : streamingId || isVoicing ? "speaking" : "idle";
-  const avatarMood: CoachMood = lastAssistant ? inferMood(lastAssistant.content) : "neutral";
+  const avatarMood: CoachMood = brief?.verdict_tone || (lastAssistant ? inferMood(lastAssistant.content) : "neutral");
   const provLabel = lastAssistant ? providerLabel(lastAssistant.provider) : "Gemini / OpenAI";
 
   async function regenerateSummary() {
@@ -208,6 +240,8 @@ export function CoachChatPanel({ analysisId }: Props) {
       const res = await apiFetch(`/api/v1/analyses/${analysisId}/coach/summary?force=true`, { method: "POST" });
       if (!res.ok) throw new Error("Không thể tạo lại tóm tắt.");
       const data = await res.json();
+      if (data.brief) setBrief(data.brief as CoachBrief);
+      if (data.quick_prompts) setQuickPrompts(data.quick_prompts as string[]);
       if (data.assistant_message) {
         setMessages([data.assistant_message]);
         setStreamingId(data.assistant_message.id);
@@ -230,11 +264,70 @@ export function CoachChatPanel({ analysisId }: Props) {
         onToggleVoice={toggleVoice}
         canVoice={Boolean(lastAssistant)}
       />
-      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: -4 }}>
-        <button type="button" className="v2-act-del" disabled={sending} onClick={regenerateSummary}>
-          ↻ Phân tích lại tóm tắt
+
+      <div className="coach-toolbar">
+        {brief && (
+          <button type="button" className="coach-tool-btn" onClick={() => setShowBrief((v) => !v)}>
+            {showBrief ? "Thu gọn thẻ đề xuất" : "Hiện thẻ đề xuất"}
+          </button>
+        )}
+        <button type="button" className="coach-tool-btn" disabled={sending} onClick={regenerateSummary}>
+          ↻ Phân tích lại
         </button>
       </div>
+
+      {brief && showBrief && (
+        <div className={`coach-brief-box ${brief.verdict_tone}`}>
+          <div className="coach-brief-head">
+            <span className={`coach-brief-badge ${brief.verdict_tone}`}>
+              {brief.verdict_tone === "positive" ? "✓ KỸ THUẬT ỔN ĐỊNH" : "⚡ KHUYẾN NGHỊ ƯU TIÊN"}
+            </span>
+            <strong>{brief.headline}</strong>
+          </div>
+
+          <div className="coach-brief-sec">
+            <span className="coach-brief-lbl ok">ĐIỂM LÀM TỐT</span>
+            <ul>
+              {brief.good_points.map((pt, i) => (
+                <li key={i}>{pt}</li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="coach-brief-sec">
+            <span className="coach-brief-lbl warn">1 ĐIỂM ƯU TIÊN SỬA</span>
+            <b>{brief.priority_fix.title}</b>
+            <p>{brief.priority_fix.detail}</p>
+            {brief.priority_fix.cited_reps.length > 0 && (
+              <div className="coach-rep-chips">
+                {brief.priority_fix.cited_reps.map((c) => (
+                  <button
+                    key={c.rep_id}
+                    type="button"
+                    className="coach-rep-chip"
+                    onClick={() => onSeekRep?.(c.rep_id, c.bottom_time_s)}
+                    title="Nhấn để tua video tới đúng điểm đáy rep này"
+                  >
+                    ▶ Xem {c.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="coach-brief-drill">
+            <div className="coach-drill-top">
+              <span className="coach-brief-lbl drill">BÀI BỔ TRỢ ĐỀ XUẤT</span>
+              <span className="coach-drill-rx">{brief.recommended_drill.prescription}</span>
+            </div>
+            <strong>{brief.recommended_drill.name}</strong>
+            <p>{brief.recommended_drill.how_to}</p>
+            <small>Tham khảo: {brief.recommended_drill.citation}</small>
+          </div>
+
+          {brief.confidence_note && <div className="coach-brief-conf">⚠ {brief.confidence_note}</div>}
+        </div>
+      )}
 
       <div ref={listRef} className="coach-chat-list">
         {loading ? (
