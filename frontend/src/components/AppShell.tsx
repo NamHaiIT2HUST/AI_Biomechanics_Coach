@@ -225,7 +225,9 @@ export function AppShell({
         </header>
 
         <main className={`app-canvas-v2 ${contentClassName || ""}`}>
-          {children({ user, setUser })}
+          <div key={pathname} className="page-enter">
+            {children({ user, setUser })}
+          </div>
         </main>
       </div>
 

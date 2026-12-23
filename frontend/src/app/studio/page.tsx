@@ -955,11 +955,12 @@ function StudioInner() {
                     </button>
                   </div>
 
-                  {rightTab === "coach" && job && (
-                    <CoachChatPanel analysisId={job.id} onSeekRep={(repId, timeS) => seekTo(timeS, repId)} />
-                  )}
+                  <div key={rightTab} className="panel-enter">
+                    {rightTab === "coach" && job && (
+                      <CoachChatPanel analysisId={job.id} onSeekRep={(repId, timeS) => seekTo(timeS, repId)} />
+                    )}
 
-                  {rightTab === "details" && (
+                    {rightTab === "details" && (
                     <div className="card studio-inspector">
                       <div className="inspector-head">
                         <div>
@@ -999,7 +1000,7 @@ function StudioInner() {
                           </div>
 
                           {activeRep && (
-                            <div className="inspector-body">
+                            <div key={activeRep.rep_id} className="inspector-body panel-enter">
                               {activeRep.has_snapshot && (
                                 <div className="snapshot-box">
                                   <img
@@ -1098,6 +1099,7 @@ function StudioInner() {
                       )}
                     </div>
                   )}
+                  </div>
                 </aside>
               </div>
             </section>

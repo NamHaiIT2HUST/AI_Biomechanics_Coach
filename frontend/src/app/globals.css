@@ -1419,3 +1419,89 @@ html{scroll-behavior:smooth}
 @media(max-width:1120px){
   .app-shell-v2 .studio-grid{grid-template-columns:1fr}
 }
+
+/* ── Global Smooth Motion & Tactile Micro-Interactions ── */
+@keyframes pageEnter{
+  from{opacity:0;transform:translateY(10px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@keyframes panelEnter{
+  from{opacity:0;transform:translateY(7px) scale(.992)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+@keyframes onbBackdropIn{
+  from{opacity:0}
+  to{opacity:1}
+}
+@keyframes onbModalIn{
+  from{opacity:0;transform:translateY(16px) scale(.96)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+@keyframes onbStepSlide{
+  from{opacity:0;transform:translateX(12px)}
+  to{opacity:1;transform:translateX(0)}
+}
+@keyframes bubblePop{
+  from{opacity:0;transform:translateY(8px) scale(.985)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+@keyframes lightboxIn{
+  from{opacity:0;transform:scale(.94)}
+  to{opacity:1;transform:scale(1)}
+}
+
+.page-enter{animation:pageEnter .34s cubic-bezier(.22,1,.36,1) both}
+.panel-enter{animation:panelEnter .26s cubic-bezier(.22,1,.36,1) both}
+.onb-backdrop{animation:onbBackdropIn .22s ease both}
+.onb-modal{animation:onbModalIn .32s cubic-bezier(.16,1,.3,1) both}
+.onb-step-enter{animation:onbStepSlide .28s cubic-bezier(.22,1,.36,1) both}
+.onb-step-enter .onb-card:nth-child(1){animation:panelEnter .28s .03s cubic-bezier(.22,1,.36,1) both}
+.onb-step-enter .onb-card:nth-child(2){animation:panelEnter .28s .08s cubic-bezier(.22,1,.36,1) both}
+.onb-step-enter .onb-card:nth-child(3){animation:panelEnter .28s .13s cubic-bezier(.22,1,.36,1) both}
+.coach-brief-box{animation:panelEnter .28s cubic-bezier(.22,1,.36,1) both}
+.coach-bubble{animation:bubblePop .24s cubic-bezier(.22,1,.36,1) both}
+.lightbox{animation:onbBackdropIn .18s ease both}
+.lightbox img{animation:lightboxIn .24s cubic-bezier(.16,1,.3,1) both}
+.v2-profile-bar{animation:panelEnter .24s cubic-bezier(.22,1,.36,1) both}
+
+/* Sidebar slider & nav links */
+.app-nav-slider-v2{transition:transform .34s cubic-bezier(.22,1,.36,1)}
+.app-nav-link-v2{transition:color .18s ease,background .18s ease,transform .18s cubic-bezier(.22,1,.36,1)}
+.app-nav-link-v2:hover{transform:translateX(3px)}
+.app-nav-link-v2:active{transform:translateX(1px) scale(.985)}
+.app-nav-ico{transition:transform .2s cubic-bezier(.22,1,.36,1)}
+.app-nav-link-v2:hover .app-nav-ico{transform:scale(1.1)}
+
+/* Tactile buttons & interactive chips */
+.app-btn-primary,.primary,.top-btn,.pb-btn,.pb-chip,.rep-tab,.coach-rep-chip,.coach-quick-btn,.coach-tool-btn,.v2-act-open,.v2-act-del,.app-btn-ghost,.app-icon-btn,.v2-tab-bar button,.mode-toggle button{
+  transition:transform .16s cubic-bezier(.22,1,.36,1),background-color .18s ease,border-color .18s ease,color .18s ease,box-shadow .2s ease;
+}
+.app-btn-primary:hover:not(:disabled),.primary:hover:not(:disabled){
+  transform:translateY(-1.5px);
+  box-shadow:0 8px 22px rgba(216,243,112,.22);
+}
+.app-btn-ghost:hover:not(:disabled),.top-btn:hover:not(:disabled),.pb-btn:hover:not(:disabled),.coach-rep-chip:hover,.coach-quick-btn:hover:not(:disabled),.v2-act-open:hover{
+  transform:translateY(-1px);
+}
+.app-btn-primary:active:not(:disabled),.primary:active:not(:disabled),.app-btn-ghost:active:not(:disabled),.top-btn:active:not(:disabled),.pb-btn:active:not(:disabled),.pb-chip:active,.rep-tab:active,.coach-rep-chip:active,.coach-quick-btn:active:not(:disabled),.coach-tool-btn:active:not(:disabled),.v2-act-open:active,.v2-act-del:active,.app-icon-btn:active{
+  transform:scale(.965);
+}
+.app-icon-btn:hover{transform:rotate(14deg) scale(1.06)}
+
+/* Subtle card hover elevation */
+.v2-card,.onb-step-pill,.onb-card,.filming-tile{
+  transition:border-color .22s ease,transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s ease;
+}
+.onb-step-pill:hover,.onb-card:hover,.filming-tile:hover{
+  transform:translateY(-2px);
+  border-color:rgba(216,243,112,.32);
+}
+.v2-table tbody tr{transition:background-color .16s ease}
+
+/* Respect OS reduced-motion preference */
+@media(prefers-reduced-motion:reduce){
+  .page-enter,.panel-enter,.onb-backdrop,.onb-modal,.onb-step-enter,.onb-step-enter .onb-card,.coach-brief-box,.coach-bubble,.lightbox,.lightbox img,.v2-profile-bar{
+    animation:none !important;
+  }
+  *{transition-duration:.01ms !important}
+}

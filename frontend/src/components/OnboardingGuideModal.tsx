@@ -108,7 +108,7 @@ export function OnboardingGuideModal({ userName, open, onClose }: Props) {
           ))}
         </div>
 
-        <div className="onb-body">
+        <div key={step} className="onb-body onb-step-enter">
           <span className="onb-badge">{current.badge}</span>
           <h2>{current.title}</h2>
           <p>{current.desc}</p>
