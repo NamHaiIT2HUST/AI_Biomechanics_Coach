@@ -1259,7 +1259,7 @@ html{scroll-behavior:smooth}
 .app-shell-v2 .studio-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,0.95fr);gap:16px}
 .app-shell-v2 .studio-stage,.app-shell-v2 .studio-inspector,.app-shell-v2 .coach-chat-card{overflow:hidden}
 .app-shell-v2 .snapshot-box{position:relative;border-radius:10px;overflow:hidden;border:1px solid var(--app-border);background:#071410}
-.app-shell-v2 .snapshot-box img{width:100%;max-height:210px;object-fit:cover;display:block;cursor:zoom-in}
+.app-shell-v2 .snapshot-box img{width:100%;max-height:280px;object-fit:contain;display:block;cursor:zoom-in}
 .app-shell-v2 .pb-chip{border:1px solid var(--app-border);background:var(--app-surface);color:var(--app-muted);border-radius:6px;padding:4px 8px;font-size:12px;font-weight:700}
 .app-shell-v2 .pb-chip:hover{color:var(--app-ink);border-color:rgba(216,243,112,.35)}
 .app-shell-v2 .pb-chip.active{background:var(--app-accent);border-color:var(--app-accent);color:var(--app-accent-ink)}
@@ -1562,3 +1562,14 @@ html{scroll-behavior:smooth}
 .app-shell-v2.app-light .coach-quick-btn:hover:not(:disabled){background:#eaf4e6;border-color:#2c694c;color:#10291f}
 .app-shell-v2.app-light .primary:hover:not(:disabled){background:#1e563d;color:#fff}
 .app-shell-v2.app-light .app-btn-ghost:hover:not(:disabled){background:#eaf4e6;border-color:#2c694c;color:#10291f}
+
+/* Fix RepCompareCard full-body portrait framing & dark-mode delta text */
+.app-shell-v2 .delta-pill b{color:var(--app-ink)}
+.app-shell-v2 .delta-pill span,.app-shell-v2 .compare-snaps figcaption{color:var(--app-muted)}
+.app-shell-v2 .delta-ok{color:#4ade80}
+.app-shell-v2 .delta-warn{color:#fbbf24}
+.app-shell-v2.app-light .delta-ok{color:#1e6b40}
+.app-shell-v2.app-light .delta-warn{color:#b45309}
+.app-shell-v2 .compare-snaps img{height:220px;object-fit:contain;background:#071410;border-color:var(--app-border);cursor:zoom-in;transition:transform .18s ease,border-color .18s ease}
+.app-shell-v2 .compare-snaps img:hover{border-color:rgba(216,243,112,.45);transform:scale(1.015)}
+.app-shell-v2.app-light .compare-snaps img{background:#0f1d17}

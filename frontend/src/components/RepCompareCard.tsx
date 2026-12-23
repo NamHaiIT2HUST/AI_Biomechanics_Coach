@@ -14,6 +14,7 @@ type Props = {
   activeRep: CompareRep;
   snapshotUrlFor: (repId: number) => string;
   onSelectRep: (repId: number, timeS: number) => void;
+  onZoomSnapshot?: (url: string) => void;
 };
 
 export function findBestRep(reps: CompareRep[]): CompareRep | null {
@@ -28,7 +29,7 @@ export function findBestRep(reps: CompareRep[]): CompareRep | null {
   return scored[0]?.rep ?? null;
 }
 
-export function RepCompareCard({ reps, activeRep, snapshotUrlFor, onSelectRep }: Props) {
+export function RepCompareCard({ reps, activeRep, snapshotUrlFor, onSelectRep, onZoomSnapshot }: Props) {
   const bestRep = findBestRep(reps);
   if (!bestRep || bestRep.rep_id === activeRep.rep_id) return null;
 
@@ -95,11 +96,21 @@ export function RepCompareCard({ reps, activeRep, snapshotUrlFor, onSelectRep }:
       {activeRep.has_snapshot && bestRep.has_snapshot && (
         <div className="compare-snaps">
           <figure>
-            <img src={snapshotUrlFor(bestRep.rep_id)} alt={`Đáy Rep ${bestRep.rep_id}`} />
+            <img
+              src={snapshotUrlFor(bestRep.rep_id)}
+              alt={`Đáy Rep ${bestRep.rep_id}`}
+              onClick={() => onZoomSnapshot?.(snapshotUrlFor(bestRep.rep_id))}
+              title="Nhấn để phóng to ảnh đáy"
+            />
             <figcaption>Rep {bestRep.rep_id} (Tốt nhất)</figcaption>
           </figure>
           <figure>
-            <img src={snapshotUrlFor(activeRep.rep_id)} alt={`Đáy Rep ${activeRep.rep_id}`} />
+            <img
+              src={snapshotUrlFor(activeRep.rep_id)}
+              alt={`Đáy Rep ${activeRep.rep_id}`}
+              onClick={() => onZoomSnapshot?.(snapshotUrlFor(activeRep.rep_id))}
+              title="Nhấn để phóng to ảnh đáy"
+            />
             <figcaption>Rep {activeRep.rep_id} (Đang xem)</figcaption>
           </figure>
         </div>

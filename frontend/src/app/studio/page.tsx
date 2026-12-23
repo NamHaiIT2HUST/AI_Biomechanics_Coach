@@ -911,6 +911,7 @@ function StudioInner() {
                           activeRep={activeRep}
                           snapshotUrlFor={repSnapshotUrl}
                           onSelectRep={(id, t) => seekTo(t, id)}
+                          onZoomSnapshot={(url) => setZoomSnapshot(url)}
                         />
                       )}
                     </div>
