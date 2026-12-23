@@ -246,30 +246,27 @@ function LiveMirrorContent() {
   const goodReps = reps.filter((r) => r.goodDepth).length;
 
   return (
-    <div className="dash-stack">
-      <section className="dash-header-card">
+    <div className="v2-page-stack">
+      <div className="v2-page-head">
         <div>
-          <div className="eyebrow" style={{ color: "#d8f370" }}>
-            <span style={{ background: "#d8f370" }} /> GƯƠNG TẬP TRỰC TIẾP (WEBCAM AI)
-          </div>
-          <h1>Đếm Rep &amp; Sửa Form Squat theo thời gian thực</h1>
-          <p>Xử lý 100% ngay trên trình duyệt bằng MediaPipe WebAssembly — không gửi hình ảnh webcam ra ngoài.</p>
+          <h1>Gương tập trực tiếp</h1>
+          <p>Xử lý 100% MediaPipe WebAssembly trên trình duyệt — không gửi hình ảnh ra ngoài.</p>
         </div>
-        <div className="dash-header-actions">
-          <button type="button" className="btn-ghost-dark" onClick={() => setVoiceOn((v) => !v)}>
+        <div className="v2-head-actions">
+          <button type="button" className="app-btn-ghost" onClick={() => setVoiceOn((v) => !v)}>
             Giọng nhắc: {voiceOn ? "BẬT" : "TẮT"}
           </button>
           {status === "running" ? (
-            <button type="button" className="btn-lime" onClick={stopMirror}>
-              ■ Kết thúc buổi tập
+            <button type="button" className="app-btn-primary" onClick={stopMirror}>
+              ■ Kết thúc
             </button>
           ) : (
-            <button type="button" className="btn-lime" disabled={status === "loading"} onClick={startMirror}>
-              {status === "loading" ? "Đang tải mô hình..." : "▶ Bắt đầu tập với Webcam"}
+            <button type="button" className="app-btn-primary" disabled={status === "loading"} onClick={startMirror}>
+              {status === "loading" ? "Đang tải..." : "▶ Bắt đầu Webcam"}
             </button>
           )}
         </div>
-      </section>
+      </div>
 
       {errorMsg && (
         <div className="message error" role="alert">

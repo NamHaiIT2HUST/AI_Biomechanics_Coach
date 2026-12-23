@@ -291,6 +291,7 @@ function StudioInner() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [viewMode, setViewMode] = useState<"upload" | "studio">(queryId ? "studio" : "upload");
   const [uiMode, setUiMode] = useState<"beginner" | "expert">("beginner");
+  const [rightTab, setRightTab] = useState<"coach" | "details">("coach");
   const [showOverlay, setShowOverlay] = useState(true);
   const [videoTime, setVideoTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -543,42 +544,13 @@ function StudioInner() {
       {() => (
         <>
           {!inStudio ? (
-            <>
-              <section className="hero-banner">
+            <div className="v2-page-stack">
+              <div className="v2-page-head">
                 <div>
-                  <div className="eyebrow">
-                    <span /> BIOMECHANICS ANALYSIS STUDIO
-                  </div>
-                  <h1>
-                    Tải video Squat.
-                    <br />
-                    <em>Hiểu ngay trong 5 giây.</em>
-                  </h1>
-                  <p>
-                    Hệ thống tự động vẽ khung xương trực tiếp lên video, phân tích từng rep bằng MediaPipe Heavy và cho phép hỏi đáp trực tiếp với HLV AI.
-                  </p>
+                  <h1>Phân tích video</h1>
+                  <p>Tải video Squat MP4/MOV để chấm điểm Form, vẽ khung xương và hỏi HLV AI.</p>
                 </div>
-                <div className="hero-visual" aria-hidden="true">
-                  <div className="hero-visual-top">
-                    <span>CÔNG NGHỆ ĐANG CHẠY</span>
-                    <b>CV + AI AGENT</b>
-                  </div>
-                  <div className="hero-stats" style={{ borderTop: 0, marginTop: 0, paddingTop: 0 }}>
-                    <div>
-                      <span>POSE</span>
-                      <strong>33 Khớp</strong>
-                    </div>
-                    <div>
-                      <span>OVERLAY</span>
-                      <strong>Live Canvas</strong>
-                    </div>
-                    <div>
-                      <span>HLV AI</span>
-                      <strong>Chat 1-1</strong>
-                    </div>
-                  </div>
-                </div>
-              </section>
+              </div>
 
               <section className="workspace">
                 <form className="card upload-card" onSubmit={submit}>
@@ -731,7 +703,7 @@ function StudioInner() {
                   )}
                 </section>
               </section>
-            </>
+            </div>
           ) : (
             <section className="studio-layout">
               <div className="studio-strip">
@@ -946,9 +918,30 @@ function StudioInner() {
                 </div>
 
                 <aside className="studio-right-stack">
-                  {job && <CoachChatPanel analysisId={job.id} />}
+                  <div className="v2-tab-bar" role="tablist">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={rightTab === "coach"}
+                      className={rightTab === "coach" ? "active" : ""}
+                      onClick={() => setRightTab("coach")}
+                    >
+                      Trợ lý HLV AI
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={rightTab === "details"}
+                      className={rightTab === "details" ? "active" : ""}
+                      onClick={() => setRightTab("details")}
+                    >
+                      Chi tiết Rep ({result?.reps.length || 0})
+                    </button>
+                  </div>
 
-                  {uiMode === "expert" && (
+                  {rightTab === "coach" && job && <CoachChatPanel analysisId={job.id} />}
+
+                  {rightTab === "details" && (
                     <div className="card studio-inspector">
                       <div className="inspector-head">
                         <div>
