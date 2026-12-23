@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.auth import get_optional_user, require_user
 from app.core.pipeline import load_squat_config
+from app.core.scoring import compute_average_form_score, compute_session_form_score
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/v1', tags=['analyses'])
@@ -29,6 +30,7 @@ class AnalysisResponse(BaseModel):
     original_filename: str | None = None
     camera_view: str | None = None
     has_video: bool = True
+    form_score: int | None = None
     result: dict[str, Any] | None = None
     error: str | None = None
 
@@ -49,6 +51,7 @@ class AnalysisSummaryItem(BaseModel):
     smoothness_avg: float | None = None
     fatigue_indicator: bool = False
     findings_count: int = 0
+    form_score: int | None = None
     error: str | None = None
 
 
@@ -65,6 +68,7 @@ class TrendPoint(BaseModel):
     mean_knee_depth_deg: float | None = None
     mean_trunk_lean_deg: float | None = None
     smoothness_avg: float | None = None
+    form_score: int | None = None
     fatigue_indicator: bool = False
 
 
@@ -72,6 +76,7 @@ class DashboardSummaryResponse(BaseModel):
     total_sessions: int
     completed_sessions: int
     total_reps: int
+    avg_form_score: int | None = None
     avg_knee_depth_deg: float | None = None
     avg_trunk_lean_deg: float | None = None
     avg_smoothness_score: float | None = None
@@ -79,10 +84,21 @@ class DashboardSummaryResponse(BaseModel):
     recent_trend: list[TrendPoint]
 
 
+class LiveRepInput(BaseModel):
+    min_knee_angle: float
+    trunk_lean_at_bottom: float
+
+
+class LiveSessionRequest(BaseModel):
+    duration_s: float = 0.0
+    reps: list[LiveRepInput]
+
+
 def response(row, store=None):
     payload = dict(row)
     if store is not None:
         payload['has_video'] = (store.video_dir / row['video_name']).is_file()
+    payload['form_score'] = compute_session_form_score(payload.get('result'))
     return AnalysisResponse(**payload)
 
 
@@ -145,6 +161,7 @@ def _summarize_row(row: dict) -> AnalysisSummaryItem:
         smoothness_avg=smooth_avg,
         fatigue_indicator=bool(session_summary.get('fatigue_indicator', False)),
         findings_count=findings_count,
+        form_score=compute_session_form_score(row.get('result')),
         error=row.get('error'),
     )
 
@@ -227,6 +244,7 @@ def get_dashboard_summary(request: Request):
             mean_knee_depth_deg=item.mean_knee_depth_deg,
             mean_trunk_lean_deg=item.mean_trunk_lean_deg,
             smoothness_avg=item.smoothness_avg,
+            form_score=item.form_score,
             fatigue_indicator=item.fatigue_indicator,
         )
         for idx, item in enumerate(recent_completed)
@@ -236,12 +254,99 @@ def get_dashboard_summary(request: Request):
         total_sessions=len(summaries),
         completed_sessions=len(completed),
         total_reps=total_reps,
+        avg_form_score=compute_average_form_score(item.form_score for item in completed),
         avg_knee_depth_deg=round(sum(knee_vals) / len(knee_vals), 1) if knee_vals else None,
         avg_trunk_lean_deg=round(sum(trunk_vals) / len(trunk_vals), 1) if trunk_vals else None,
         avg_smoothness_score=round(sum(smooth_vals) / len(smooth_vals), 1) if smooth_vals else None,
         fatigue_sessions=fatigue_sessions,
         recent_trend=trend,
     )
+
+
+@router.post('/analyses/live-session', response_model=AnalysisResponse, status_code=status.HTTP_201_CREATED)
+def save_live_session(payload: LiveSessionRequest, request: Request):
+    """Persist a completed browser Live Webcam workout summary (angles/reps only, no video stored)."""
+    user = require_user(request)
+    if not payload.reps:
+        raise HTTPException(status_code=422, detail='Buổi tập cần có ít nhất 1 rep để lưu.')
+    if len(payload.reps) > 200:
+        raise HTTPException(status_code=422, detail='Số rep vượt quá giới hạn cho một phiên lưu.')
+
+    reps_out = []
+    for idx, rep in enumerate(payload.reps, start=1):
+        knee = round(float(rep.min_knee_angle), 1)
+        trunk = round(float(rep.trunk_lean_at_bottom), 1)
+        reps_out.append(
+            {
+                'rep_id': idx,
+                'start_time_s': round((idx - 1) * 3.0, 2),
+                'bottom_time_s': round((idx - 1) * 3.0 + 1.5, 2),
+                'end_time_s': round(idx * 3.0, 2),
+                'min_knee_angle': knee,
+                'trunk_lean_at_bottom': trunk,
+                'quality_status': 'ok',
+                'assessment': [
+                    {
+                        'rule_id': 'insufficient_depth',
+                        'name': 'Squat Depth',
+                        'status': 'finding' if knee > 100.0 else 'within_threshold',
+                        'measured_value': knee,
+                        'benchmark_value': 100.0,
+                        'operator': '<=',
+                        'reason': None,
+                        'evidence_frame': 0,
+                    },
+                    {
+                        'rule_id': 'excessive_trunk_lean',
+                        'name': 'Trunk Lean',
+                        'status': 'finding' if trunk > 45.0 else 'within_threshold',
+                        'measured_value': trunk,
+                        'benchmark_value': 45.0,
+                        'operator': '<=',
+                        'reason': None,
+                        'evidence_frame': 0,
+                    },
+                ],
+            }
+        )
+
+    mean_knee = round(sum(r['min_knee_angle'] for r in reps_out) / len(reps_out), 1)
+    duration_s = round(max(float(payload.duration_s or 0.0), len(reps_out) * 2.5), 1)
+    result = {
+        'schema_version': '1.0',
+        'exercise_id': 'squat',
+        'source': 'live_webcam',
+        'outcome': 'reps_detected',
+        'video': {
+            'filename': 'Gương Live Webcam',
+            'fps': 30.0,
+            'duration_s': duration_s,
+            'camera_view': 'side_90deg',
+        },
+        'pose': {'detection_rate': 1.0, 'dominant_side': 'left'},
+        'coverage': {'status': 'complete', 'missing_frames': 0},
+        'detected_rep_count': len(reps_out),
+        'reps': reps_out,
+        'session_summary': {
+            'rep_count': len(reps_out),
+            'available': True,
+            'mean_knee_depth_deg': mean_knee,
+            'fatigue_indicator': False,
+        },
+        'warnings': [],
+    }
+
+    store = request.app.state.analysis_store
+    analysis_id = str(uuid4())
+    row = store.create_completed(
+        analysis_id,
+        video_name=analysis_id + '.mp4',
+        camera_view='side_90deg',
+        result=result,
+        user_id=user['id'],
+        original_filename='Gương Live Webcam',
+    )
+    return response(row, store)
 
 
 @router.post('/analyses', response_model=AnalysisResponse, status_code=status.HTTP_202_ACCEPTED)

@@ -47,6 +47,11 @@ class UpdateProfileRequest(BaseModel):
     fitness_level: FitnessLevel | None = None
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
 def to_user_public(row: dict) -> UserPublic:
     return UserPublic(
         id=row['id'],
@@ -173,3 +178,16 @@ def update_me(payload: UpdateProfileRequest, request: Request):
         fitness_level=payload.fitness_level,
     )
     return to_user_public(updated)
+
+
+@router.post('/change-password', status_code=status.HTTP_204_NO_CONTENT)
+def change_password(payload: ChangePasswordRequest, request: Request):
+    user = require_user(request)
+    if not verify_password(payload.current_password, user['password_hash']):
+        raise HTTPException(status_code=400, detail='Mật khẩu hiện tại không đúng.')
+    try:
+        new_hash = hash_password(payload.new_password)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    request.app.state.analysis_store.update_user_password(user['id'], new_hash)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -1,8 +1,9 @@
 """AI Biomechanics Coach Agent endpoints (summary + grounded chat per analysis)."""
+import asyncio
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -11,6 +12,15 @@ from app.api.auth import get_optional_user
 from app.services.coach_agent import QUICK_PROMPTS, generate_coach_reply
 
 router = APIRouter(prefix='/api/v1/analyses', tags=['coach'])
+_summary_locks: dict[str, asyncio.Lock] = {}
+
+
+def _lock_for(analysis_id: str) -> asyncio.Lock:
+    lock = _summary_locks.get(analysis_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _summary_locks[analysis_id] = lock
+    return lock
 
 
 class ChatMessageResponse(BaseModel):
@@ -57,41 +67,48 @@ def get_coach_messages(analysis_id: UUID, request: Request):
 
 
 @router.post('/{analysis_id}/coach/summary', response_model=CoachReplyResponse)
-async def create_coach_summary(analysis_id: UUID, request: Request):
+async def create_coach_summary(
+    analysis_id: UUID,
+    request: Request,
+    force: bool = Query(default=False),
+):
     row, user = _get_completed_row(analysis_id, request)
     store = request.app.state.analysis_store
-    existing = store.list_chat_messages(row['id'])
-    # Reuse initial summary if already generated
-    if existing and existing[0]['role'] == 'assistant':
+
+    async with _lock_for(row['id']):
+        existing = store.list_chat_messages(row['id'])
+        if not force and existing and existing[0]['role'] == 'assistant':
+            return CoachReplyResponse(
+                user_message=None,
+                assistant_message=ChatMessageResponse(**existing[0]),
+                quick_prompts=QUICK_PROMPTS,
+            )
+        if force:
+            store.delete_chat_messages(row['id'])
+
+        prompt = (
+            "Hãy tóm tắt buổi tập Squat này thật dễ hiểu cho người tập mới theo đúng cấu trúc 3 phần: "
+            "Điểm làm tốt, 1 điểm ưu tiên sửa nhất, và Gợi ý buổi tới."
+        )
+        reply_text, provider = await run_in_threadpool(
+            generate_coach_reply,
+            result=row['result'],
+            user=user,
+            history=[],
+            user_message=prompt,
+        )
+        saved = store.add_chat_message(
+            analysis_id=row['id'],
+            role='assistant',
+            content=reply_text,
+            provider=provider,
+            user_id=user['id'] if user else None,
+        )
         return CoachReplyResponse(
             user_message=None,
-            assistant_message=ChatMessageResponse(**existing[0]),
+            assistant_message=ChatMessageResponse(**saved),
             quick_prompts=QUICK_PROMPTS,
         )
-
-    prompt = (
-        "Hãy tóm tắt buổi tập Squat này thật dễ hiểu cho người tập mới theo đúng cấu trúc 3 phần: "
-        "Điểm làm tốt, 1 điểm ưu tiên sửa nhất, và Gợi ý buổi tới."
-    )
-    reply_text, provider = await run_in_threadpool(
-        generate_coach_reply,
-        result=row['result'],
-        user=user,
-        history=[],
-        user_message=prompt,
-    )
-    saved = store.add_chat_message(
-        analysis_id=row['id'],
-        role='assistant',
-        content=reply_text,
-        provider=provider,
-        user_id=user['id'] if user else None,
-    )
-    return CoachReplyResponse(
-        user_message=None,
-        assistant_message=ChatMessageResponse(**saved),
-        quick_prompts=QUICK_PROMPTS,
-    )
 
 
 @router.post('/{analysis_id}/coach/chat', response_model=CoachReplyResponse, status_code=status.HTTP_201_CREATED)

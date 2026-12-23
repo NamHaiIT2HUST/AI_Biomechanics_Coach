@@ -20,6 +20,7 @@ def create_app(*, storage_dir: Path | None = None, runner=None, max_upload_bytes
     async def lifespan(app: FastAPI):
         store = AnalysisStore(Path(storage_dir) if storage_dir is not None else settings.ANALYSES_DIR)
         store.mark_interrupted()
+        store.purge_expired_sessions()
         if storage_dir is None:
             seed_demo_data(store)
         app.state.analysis_store = store

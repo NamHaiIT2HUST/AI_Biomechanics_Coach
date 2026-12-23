@@ -51,3 +51,19 @@ def test_admin_overview_and_user_detail_hides_pii(tmp_path):
         assert 'Nguyễn Minh Anh' not in detail_text
         assert 'squat_tuan1_buoi1.mp4' not in detail_text
         assert 'squat_heavy_set1.mp4' not in detail_text
+        assert isinstance(d['avg_form_score'], int)
+
+        # Status & search filters work cleanly
+        attn = client.get('/api/v1/admin/overview?status=needs_attention', headers=admin_hdr)
+        assert attn.status_code == 200
+        assert all(u['progress_status'] == 'needs_attention' for u in attn.json()['users'])
+
+        # Admin config returns active thresholds and never leaks API keys
+        cfg = client.get('/api/v1/admin/config', headers=admin_hdr)
+        assert cfg.status_code == 200
+        cfg_json = cfg.json()
+        assert cfg_json['exercise_id'] == 'squat'
+        assert len(cfg_json['rules']) >= 2
+        assert 'GEMINI_API_KEY' not in cfg.text
+        assert 'OPENAI_API_KEY' not in cfg.text
+        assert 'AQ.Ab8RN6' not in cfg.text

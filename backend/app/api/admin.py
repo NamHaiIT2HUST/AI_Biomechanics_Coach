@@ -1,9 +1,14 @@
-"""Privacy-preserving Admin monitoring endpoints (anonymized user analytics, zero PII)."""
-from fastapi import APIRouter, HTTPException, Request
+"""Privacy-preserving Admin monitoring & threshold configuration endpoints (zero PII)."""
+from typing import Any, Literal
+
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from app.api.analyses import _summarize_row
 from app.api.auth import require_admin
+from app.config import settings
+from app.core.pipeline import load_squat_config
+from app.core.scoring import compute_average_form_score
 
 router = APIRouter(prefix='/api/v1/admin', tags=['admin'])
 
@@ -33,6 +38,7 @@ class AnonymizedUserOverview(BaseModel):
     total_sessions: int
     completed_sessions: int
     total_reps: int
+    avg_form_score: int | None = None
     avg_knee_depth_deg: float | None = None
     avg_trunk_lean_deg: float | None = None
     avg_smoothness_score: float | None = None
@@ -57,6 +63,7 @@ class AnonymizedSessionRow(BaseModel):
     camera_view: str
     status: str
     detected_rep_count: int
+    form_score: int | None = None
     mean_knee_depth_deg: float | None = None
     mean_trunk_lean_deg: float | None = None
     smoothness_avg: float | None = None
@@ -73,12 +80,22 @@ class AdminUserDetailResponse(BaseModel):
     total_sessions: int
     completed_sessions: int
     total_reps: int
+    avg_form_score: int | None = None
     avg_knee_depth_deg: float | None = None
     avg_trunk_lean_deg: float | None = None
     avg_smoothness_score: float | None = None
     fatigue_sessions: int = 0
     progress_status: str
     recent_sessions: list[AnonymizedSessionRow]
+
+
+class AdminConfigResponse(BaseModel):
+    exercise_id: str
+    exercise_name: str
+    camera: dict[str, Any]
+    rep_counter: dict[str, Any]
+    rules: list[dict[str, Any]]
+    ai_coach: dict[str, Any]
 
 
 PRIVACY_NOTICE = (
@@ -96,36 +113,50 @@ def _aggregate_user(store, user_row: dict):
     smooths = [s.smoothness_avg for s in completed if s.smoothness_avg is not None]
     fatigue_sessions = sum(1 for s in completed if s.fatigue_indicator)
 
+    avg_score = compute_average_form_score(s.form_score for s in completed)
     avg_knee = round(sum(knees) / len(knees), 1) if knees else None
     avg_trunk = round(sum(trunks) / len(trunks), 1) if trunks else None
     avg_smooth = round(sum(smooths) / len(smooths), 1) if smooths else None
     status_tag = _compute_status_tag(avg_knee, avg_trunk, fatigue_sessions, len(completed))
     last_active = summaries[0].created_at if summaries else None
-    return summaries, completed, total_reps, avg_knee, avg_trunk, avg_smooth, fatigue_sessions, status_tag, last_active
+    return summaries, completed, total_reps, avg_score, avg_knee, avg_trunk, avg_smooth, fatigue_sessions, status_tag, last_active
 
 
 @router.get('/overview', response_model=AdminOverviewResponse)
-def get_admin_overview(request: Request):
+def get_admin_overview(
+    request: Request,
+    status_filter: Literal['all', 'on_track', 'needs_attention', 'no_activity'] = Query(default='all', alias='status'),
+    q: str | None = Query(default=None, max_length=32),
+):
     require_admin(request)
     store = request.app.state.analysis_store
     users = store.list_users(role='user')
 
-    items: list[AnonymizedUserOverview] = []
+    all_items: list[AnonymizedUserOverview] = []
     sys_sessions = 0
     sys_completed = 0
     sys_reps = 0
     attention_count = 0
 
     for u in users:
-        summaries, completed, total_reps, avg_knee, avg_trunk, avg_smooth, fatigue_sessions, status_tag, last_active = (
-            _aggregate_user(store, u)
-        )
+        (
+            summaries,
+            completed,
+            total_reps,
+            avg_score,
+            avg_knee,
+            avg_trunk,
+            avg_smooth,
+            fatigue_sessions,
+            status_tag,
+            last_active,
+        ) = _aggregate_user(store, u)
         sys_sessions += len(summaries)
         sys_completed += len(completed)
         sys_reps += total_reps
         if status_tag == 'needs_attention':
             attention_count += 1
-        items.append(
+        all_items.append(
             AnonymizedUserOverview(
                 user_id=u['id'],
                 user_code=_anonymize_code(u['id']),
@@ -134,6 +165,7 @@ def get_admin_overview(request: Request):
                 total_sessions=len(summaries),
                 completed_sessions=len(completed),
                 total_reps=total_reps,
+                avg_form_score=avg_score,
                 avg_knee_depth_deg=avg_knee,
                 avg_trunk_lean_deg=avg_trunk,
                 avg_smoothness_score=avg_smooth,
@@ -143,14 +175,21 @@ def get_admin_overview(request: Request):
             )
         )
 
+    filtered = all_items
+    if status_filter != 'all':
+        filtered = [item for item in filtered if item.progress_status == status_filter]
+    if q and q.strip():
+        needle = q.strip().upper()
+        filtered = [item for item in filtered if needle in item.user_code.upper()]
+
     return AdminOverviewResponse(
         privacy_notice=PRIVACY_NOTICE,
-        total_users=len(items),
+        total_users=len(all_items),
         total_sessions=sys_sessions,
         completed_sessions=sys_completed,
         total_reps=sys_reps,
         users_needing_attention=attention_count,
-        users=items,
+        users=filtered,
     )
 
 
@@ -162,9 +201,18 @@ def get_admin_user_detail(user_id: str, request: Request):
     if u is None or (u.get('role') or 'user') != 'user':
         raise HTTPException(status_code=404, detail='Không tìm thấy học viên.')
 
-    summaries, completed, total_reps, avg_knee, avg_trunk, avg_smooth, fatigue_sessions, status_tag, _ = _aggregate_user(
-        store, u
-    )
+    (
+        summaries,
+        completed,
+        total_reps,
+        avg_score,
+        avg_knee,
+        avg_trunk,
+        avg_smooth,
+        fatigue_sessions,
+        status_tag,
+        _,
+    ) = _aggregate_user(store, u)
     total_count = len(summaries)
     anon_sessions = [
         AnonymizedSessionRow(
@@ -173,6 +221,7 @@ def get_admin_user_detail(user_id: str, request: Request):
             camera_view=s.camera_view,
             status=s.status,
             detected_rep_count=s.detected_rep_count,
+            form_score=s.form_score,
             mean_knee_depth_deg=s.mean_knee_depth_deg,
             mean_trunk_lean_deg=s.mean_trunk_lean_deg,
             smoothness_avg=s.smoothness_avg,
@@ -191,10 +240,32 @@ def get_admin_user_detail(user_id: str, request: Request):
         total_sessions=len(summaries),
         completed_sessions=len(completed),
         total_reps=total_reps,
+        avg_form_score=avg_score,
         avg_knee_depth_deg=avg_knee,
         avg_trunk_lean_deg=avg_trunk,
         avg_smoothness_score=avg_smooth,
         fatigue_sessions=fatigue_sessions,
         progress_status=status_tag,
         recent_sessions=anon_sessions,
+    )
+
+
+@router.get('/config', response_model=AdminConfigResponse)
+def get_admin_config(request: Request):
+    """Return active biomechanics thresholds and non-secret AI Coach provider status."""
+    require_admin(request)
+    cfg = load_squat_config()
+    return AdminConfigResponse(
+        exercise_id=cfg['id'],
+        exercise_name=cfg['name'],
+        camera=cfg.get('camera', {}),
+        rep_counter=cfg.get('rep_counter', {}),
+        rules=cfg.get('rules', []),
+        ai_coach={
+            'provider_mode': settings.AI_COACH_PROVIDER,
+            'gemini_configured': bool((settings.GEMINI_API_KEY or '').strip()),
+            'gemini_model': settings.GEMINI_MODEL,
+            'openai_configured': bool((settings.OPENAI_API_KEY or '').strip()),
+            'openai_model': settings.OPENAI_MODEL,
+        },
     )

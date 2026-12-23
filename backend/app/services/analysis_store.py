@@ -155,6 +155,18 @@ class AnalysisStore:
             row = conn.execute('SELECT * FROM users WHERE id=?', (user_id,)).fetchone()
         return dict(row) if row is not None else None
 
+    def update_user_password(self, user_id: str, password_hash: str) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                'UPDATE users SET password_hash=?, updated_at=? WHERE id=?',
+                (password_hash, now(), user_id),
+            )
+
+    def purge_expired_sessions(self) -> int:
+        with self.connect() as conn:
+            cur = conn.execute('DELETE FROM sessions WHERE expires_at <= ?', (now(),))
+            return cur.rowcount
+
     def create_session(self, user_id: str, ttl_days: int = 30) -> str:
         raw_token, token_hash = generate_session_token()
         ts = now()
@@ -258,6 +270,33 @@ class AnalysisStore:
                 "UPDATE analyses SET status='failed', updated_at=?, result=NULL, error=? WHERE id=? AND status IN ('queued','processing')",
                 (now(), error, analysis_id),
             )
+
+    def create_completed(
+        self,
+        analysis_id: str,
+        *,
+        video_name: str,
+        camera_view: str,
+        result: dict,
+        user_id: str | None = None,
+        original_filename: str | None = None,
+    ) -> dict:
+        timestamp = now()
+        payload = json.dumps(result, ensure_ascii=False, allow_nan=False)
+        with self.connect() as conn:
+            conn.execute(
+                '''INSERT INTO analyses
+                   (id, status, created_at, updated_at, video_name, camera_view, result, error, user_id, original_filename)
+                   VALUES (?, 'completed', ?, ?, ?, ?, ?, NULL, ?, ?)''',
+                (analysis_id, timestamp, timestamp, video_name, camera_view, payload, user_id, original_filename),
+            )
+            row = conn.execute('SELECT * FROM analyses WHERE id=?', (analysis_id,)).fetchone()
+        return self._hydrate(row)
+
+    def delete_chat_messages(self, analysis_id: str) -> int:
+        with self.connect() as conn:
+            cur = conn.execute('DELETE FROM chat_messages WHERE analysis_id=?', (analysis_id,))
+            return cur.rowcount
 
     def delete_terminal(self, analysis_id: str) -> str:
         """Remove a terminal job and its video; serialize with job transitions."""
