@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "../../components/AppShell";
 import { FormScoreRing } from "../../components/FormScoreRing";
-import { API, authHeaders, fitnessLevelLabels, type FitnessLevel } from "../../lib/auth";
+import { apiFetch, fitnessLevelLabels, type FitnessLevel } from "../../lib/auth";
 
 type AnonUserRow = {
   user_id: string;
@@ -13,6 +13,7 @@ type AnonUserRow = {
   total_sessions: number;
   completed_sessions: number;
   total_reps: number;
+  avg_form_score: number | null;
   avg_knee_depth_deg: number | null;
   avg_trunk_lean_deg: number | null;
   avg_smoothness_score: number | null;
@@ -35,6 +36,7 @@ type AnonSession = {
   session_label: string;
   created_at: string;
   detected_rep_count: number;
+  form_score: number | null;
   mean_knee_depth_deg: number | null;
   mean_trunk_lean_deg: number | null;
   smoothness_avg: number | null;
@@ -44,6 +46,20 @@ type AnonSession = {
 
 type AdminUserDetail = AnonUserRow & {
   recent_sessions: AnonSession[];
+};
+
+type AdminConfig = {
+  exercise_id: string;
+  exercise_name: string;
+  rep_counter: { min_duration_s?: number; min_visibility?: number; prominence?: number };
+  rules: { id: string; name: string; benchmark?: number; threshold?: number; operator?: string }[];
+  ai_coach: {
+    provider_mode: string;
+    gemini_configured: boolean;
+    gemini_model: string;
+    openai_configured: boolean;
+    openai_model: string;
+  };
 };
 
 const statusLabel: Record<AnonUserRow["progress_status"], string> = {
@@ -61,18 +77,14 @@ function fmtDate(iso: string | null): string {
   }
 }
 
-function scoreForUser(u: AnonUserRow | null): number | null {
-  if (!u || u.completed_sessions === 0 || u.avg_knee_depth_deg == null) return null;
-  const kneePen = Math.max(0, u.avg_knee_depth_deg - 100) * 1.4;
-  const trunkPen = u.avg_trunk_lean_deg != null ? Math.max(0, u.avg_trunk_lean_deg - 45) * 1.6 : 0;
-  const smoothBonus = u.avg_smoothness_score != null ? (u.avg_smoothness_score - 75) * 0.25 : 0;
-  return Math.max(35, Math.min(100, Math.round(92 - kneePen - trunkPen + smoothBonus)));
-}
-
 function AdminContent() {
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<AdminUserDetail | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"all" | "needs_attention" | "on_track">("all");
+  const [searchCode, setSearchCode] = useState("");
+  const [showConfig, setShowConfig] = useState(false);
+  const [config, setConfig] = useState<AdminConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +93,7 @@ function AdminContent() {
     setSelectedId(userId);
     setLoadingDetail(true);
     try {
-      const res = await fetch(`${API}/api/v1/admin/users/${userId}/detail`, { headers: authHeaders() });
+      const res = await apiFetch(`/api/v1/admin/users/${userId}/detail`);
       if (!res.ok) throw new Error("Không thể tải chi tiết học viên.");
       setDetail((await res.json()) as AdminUserDetail);
     } catch (err) {
@@ -91,25 +103,43 @@ function AdminContent() {
     }
   }, []);
 
+  const loadOverview = useCallback(async () => {
+    setError(null);
+    try {
+      const qs = new URLSearchParams({ status: statusFilter });
+      if (searchCode.trim()) qs.set("q", searchCode.trim());
+      const res = await apiFetch(`/api/v1/admin/overview?${qs.toString()}`);
+      if (!res.ok) throw new Error("Không thể tải dữ liệu quản trị.");
+      const data = (await res.json()) as AdminOverview;
+      setOverview(data);
+      if (data.users.length > 0) {
+        const stillExists = data.users.some((u) => u.user_id === selectedId);
+        if (!stillExists) loadDetail(data.users[0].user_id);
+      } else {
+        setSelectedId(null);
+        setDetail(null);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Lỗi kết nối.");
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, searchCode, selectedId, loadDetail]);
+
   useEffect(() => {
-    let active = true;
-    fetch(`${API}/api/v1/admin/overview`, { headers: authHeaders() })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("Không thể tải dữ liệu quản trị."))))
-      .then((data: AdminOverview) => {
-        if (!active) return;
-        setOverview(data);
-        if (data.users.length > 0) loadDetail(data.users[0].user_id);
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Lỗi kết nối.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [loadDetail]);
+    loadOverview();
+  }, [statusFilter, searchCode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function toggleConfig() {
+    const next = !showConfig;
+    setShowConfig(next);
+    if (next && !config) {
+      try {
+        const res = await apiFetch("/api/v1/admin/config");
+        if (res.ok) setConfig((await res.json()) as AdminConfig);
+      } catch {}
+    }
+  }
 
   return (
     <div className="v2-page-stack">
@@ -118,10 +148,48 @@ function AdminContent() {
           <h1>Quản trị học viên</h1>
           <p>Theo dõi tiến độ tổng thể — ẩn toàn bộ thông tin cá nhân &amp; video gốc.</p>
         </div>
-        <span className="v2-privacy-chip" title={overview?.privacy_notice}>
-          ● Chế độ ẩn danh (Zero PII)
-        </span>
+        <div className="v2-head-actions">
+          <button type="button" className="app-btn-ghost" onClick={toggleConfig}>
+            {showConfig ? "Đóng cấu hình" : "Cấu hình ngưỡng"}
+          </button>
+          <span className="v2-privacy-chip" title={overview?.privacy_notice}>
+            ● Chế độ ẩn danh (Zero PII)
+          </span>
+        </div>
       </div>
+
+      {showConfig && config && (
+        <section className="v2-card" style={{ display: "grid", gap: 12 }}>
+          <div className="v2-card-title" style={{ marginBottom: 0 }}>
+            <span>CẤU HÌNH BÀI TẬP &amp; AI COACH ({config.exercise_name})</span>
+            <small>Chỉ đọc · Không hiển thị API key</small>
+          </div>
+          <div className="v2-mini-kpis" style={{ gridTemplateColumns: "repeat(4,1fr)" }}>
+            <div>
+              <span>THỜI LƯỢNG REP TỐI THIỂU</span>
+              <b>{config.rep_counter.min_duration_s ?? "—"}s</b>
+            </div>
+            <div>
+              <span>ĐỘ RÕ KHỚP TỐI THIỂU</span>
+              <b>{config.rep_counter.min_visibility ?? "—"}</b>
+            </div>
+            <div>
+              <span>AI COACH PROVIDER</span>
+              <b>{config.ai_coach.provider_mode.toUpperCase()}</b>
+            </div>
+            <div>
+              <span>TRẠNG THÁI KEY</span>
+              <b>
+                {config.ai_coach.openai_configured
+                  ? `OpenAI (${config.ai_coach.openai_model})`
+                  : config.ai_coach.gemini_configured
+                  ? `Gemini (${config.ai_coach.gemini_model})`
+                  : "Offline"}
+              </b>
+            </div>
+          </div>
+        </section>
+      )}
 
       {error && <div className="app-alert-error">{error}</div>}
 
@@ -156,11 +224,41 @@ function AdminContent() {
           </div>
 
           <div className="v2-admin-grid">
-            {/* Left: Compact User List */}
-            <section className="v2-card">
-              <div className="v2-card-title" style={{ marginBottom: 12 }}>
+            {/* Left: Filterable Anonymized User List */}
+            <section className="v2-card" style={{ display: "grid", gap: 12 }}>
+              <div className="v2-card-title" style={{ marginBottom: 0 }}>
                 <span>DANH SÁCH ẨN DANH ({overview?.users.length ?? 0})</span>
               </div>
+
+              <input
+                type="text"
+                className="text-input"
+                style={{ padding: "8px 11px", fontSize: 13 }}
+                placeholder="Tìm mã học viên (VD: HV-)..."
+                value={searchCode}
+                onChange={(e) => setSearchCode(e.target.value)}
+              />
+
+              <div className="v2-tab-bar" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
+                <button type="button" className={statusFilter === "all" ? "active" : ""} onClick={() => setStatusFilter("all")}>
+                  Tất cả
+                </button>
+                <button
+                  type="button"
+                  className={statusFilter === "needs_attention" ? "active" : ""}
+                  onClick={() => setStatusFilter("needs_attention")}
+                >
+                  Cần chú ý
+                </button>
+                <button
+                  type="button"
+                  className={statusFilter === "on_track" ? "active" : ""}
+                  onClick={() => setStatusFilter("on_track")}
+                >
+                  Ổn định
+                </button>
+              </div>
+
               <div className="v2-admin-list">
                 {(overview?.users || []).map((u) => (
                   <button
@@ -185,10 +283,17 @@ function AdminContent() {
                     </div>
                     <div className="v2-admin-item-sub">
                       <span>{fitnessLevelLabels[u.fitness_level] || u.fitness_level}</span>
-                      <span>{u.completed_sessions} buổi · {u.total_reps} rep</span>
+                      <span>
+                        {u.completed_sessions} buổi · {u.total_reps} rep
+                      </span>
                     </div>
                   </button>
                 ))}
+                {(overview?.users || []).length === 0 && (
+                  <div className="bento-empty" style={{ padding: 14 }}>
+                    Không có học viên khớp bộ lọc.
+                  </div>
+                )}
               </div>
             </section>
 
@@ -205,10 +310,11 @@ function AdminContent() {
                       </div>
                       <h2>{detail.user_code}</h2>
                       <p>
-                        {fitnessLevelLabels[detail.fitness_level] || detail.fitness_level} · Từ {detail.member_since} · Danh tính: <i>[Đã ẩn]</i>
+                        {fitnessLevelLabels[detail.fitness_level] || detail.fitness_level} · Từ {detail.member_since} · Danh tính:{" "}
+                        <i>[Đã ẩn]</i>
                       </p>
                     </div>
-                    <FormScoreRing score={scoreForUser(detail)} size={88} label="ĐIỂM FORM TB" />
+                    <FormScoreRing score={detail.avg_form_score} size={88} label="ĐIỂM FORM TB" />
                   </div>
 
                   <div className="v2-mini-kpis" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
@@ -233,6 +339,7 @@ function AdminContent() {
                           <th>Buổi tập</th>
                           <th>Rep</th>
                           <th>Gối / Thân</th>
+                          <th>Điểm</th>
                           <th>Trạng thái</th>
                         </tr>
                       </thead>
@@ -243,11 +350,16 @@ function AdminContent() {
                               <strong>{s.session_label}</strong>
                               <small>{fmtDate(s.created_at)}</small>
                             </td>
-                            <td><b>{s.detected_rep_count}</b></td>
+                            <td>
+                              <b>{s.detected_rep_count}</b>
+                            </td>
                             <td>
                               {s.mean_knee_depth_deg != null ? `${s.mean_knee_depth_deg}°` : "—"}
                               <span className="v2-slash">/</span>
                               {s.mean_trunk_lean_deg != null ? `${s.mean_trunk_lean_deg}°` : "—"}
+                            </td>
+                            <td>
+                              <b>{s.form_score != null ? `${s.form_score}/100` : "—"}</b>
                             </td>
                             <td>
                               <span className={`v2-pill ${s.fatigue_indicator || s.findings_count > 0 ? "warn" : "ok"}`}>

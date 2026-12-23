@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BrandLogo } from "../../components/BrandLogo";
-import { registerUser, type FitnessLevel } from "../../lib/auth";
+import { fetchCurrentUser, registerUser, type FitnessLevel } from "../../lib/auth";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -15,6 +15,17 @@ export default function RegisterPage() {
   const [fitnessLevel, setFitnessLevel] = useState<FitnessLevel>("beginner");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchCurrentUser().then((u) => {
+      if (!active || !u) return;
+      router.replace(u.role === "admin" ? "/admin" : "/dashboard");
+    });
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();

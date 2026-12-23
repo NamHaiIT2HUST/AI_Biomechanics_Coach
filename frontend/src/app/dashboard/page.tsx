@@ -6,8 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "../../components/AppShell";
 import { FormScoreRing } from "../../components/FormScoreRing";
 import {
-  API,
-  authHeaders,
+  apiFetch,
+  changePassword,
   fitnessLevelLabels,
   updateProfile,
   type FitnessLevel,
@@ -40,6 +40,7 @@ type DashboardSummary = {
   total_sessions: number;
   completed_sessions: number;
   total_reps: number;
+  avg_form_score: number | null;
   avg_knee_depth_deg: number | null;
   avg_trunk_lean_deg: number | null;
   avg_smoothness_score: number | null;
@@ -68,14 +69,6 @@ function fmtShortDate(iso: string): string {
   } catch {
     return "";
   }
-}
-
-function computeOverallScore(summary: DashboardSummary | null): number | null {
-  if (!summary || summary.completed_sessions === 0 || summary.avg_knee_depth_deg == null) return null;
-  const kneePenalty = Math.max(0, summary.avg_knee_depth_deg - 100) * 1.4;
-  const trunkPenalty = summary.avg_trunk_lean_deg != null ? Math.max(0, summary.avg_trunk_lean_deg - 45) * 1.6 : 0;
-  const smoothBonus = summary.avg_smoothness_score != null ? (summary.avg_smoothness_score - 75) * 0.25 : 0;
-  return Math.max(35, Math.min(100, Math.round(92 - kneePenalty - trunkPenalty + smoothBonus)));
 }
 
 function CleanTrendChart({ points, onSelect }: { points: TrendPoint[]; onSelect: (id: string) => void }) {
@@ -177,13 +170,17 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
   const [heightCm, setHeightCm] = useState(user.height_cm != null ? String(user.height_cm) : "");
   const [fitnessLevel, setFitnessLevel] = useState<FitnessLevel>(user.fitness_level);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [curPw, setCurPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [pwNotice, setPwNotice] = useState<string | null>(null);
+  const [savingPw, setSavingPw] = useState(false);
 
   const loadData = useCallback(async () => {
     setError(null);
     try {
       const [sumRes, listRes] = await Promise.all([
-        fetch(`${API}/api/v1/dashboard/summary`, { headers: authHeaders() }),
-        fetch(`${API}/api/v1/analyses?limit=30`, { headers: authHeaders() }),
+        apiFetch("/api/v1/dashboard/summary"),
+        apiFetch("/api/v1/analyses?limit=30"),
       ]);
       if (!sumRes.ok || !listRes.ok) throw new Error("Không thể tải dữ liệu từ máy chủ.");
       setSummary((await sumRes.json()) as DashboardSummary);
@@ -203,13 +200,29 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
   async function handleDelete(id: string) {
     setDeletingId(id);
     try {
-      const res = await fetch(`${API}/api/v1/analyses/${id}`, { method: "DELETE", headers: authHeaders() });
+      const res = await apiFetch(`/api/v1/analyses/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Không thể xóa phiên này.");
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Lỗi xóa phiên.");
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPwNotice(null);
+    setSavingPw(true);
+    try {
+      await changePassword(curPw, newPw);
+      setCurPw("");
+      setNewPw("");
+      setPwNotice("Đã đổi mật khẩu thành công.");
+    } catch (err) {
+      setPwNotice(err instanceof Error ? err.message : "Không thể đổi mật khẩu.");
+    } finally {
+      setSavingPw(false);
     }
   }
 
@@ -253,29 +266,46 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
         </div>
       </div>
 
-      {/* Progressive Disclosure Profile Drawer */}
+      {/* Progressive Disclosure Profile & Password Drawer */}
       {editingProfile && (
-        <form onSubmit={handleSaveProfile} className="v2-card v2-profile-bar">
-          <div className="auth-v2-field">
-            <label htmlFor="p-name">Họ và tên</label>
-            <input id="p-name" type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
-          </div>
-          <div className="auth-v2-field">
-            <label htmlFor="p-height">Chiều cao (cm)</label>
-            <input id="p-height" type="number" min={100} max={250} step="0.5" value={heightCm} onChange={(e) => setHeightCm(e.target.value)} />
-          </div>
-          <div className="auth-v2-field">
-            <label htmlFor="p-level">Trình độ</label>
-            <select id="p-level" value={fitnessLevel} onChange={(e) => setFitnessLevel(e.target.value as FitnessLevel)}>
-              <option value="beginner">Người mới</option>
-              <option value="intermediate">Trung cấp</option>
-              <option value="advanced">Nâng cao</option>
-            </select>
-          </div>
-          <button type="submit" className="app-btn-primary" disabled={savingProfile}>
-            {savingProfile ? "Đang lưu..." : "Lưu"}
-          </button>
-        </form>
+        <div className="v2-card" style={{ display: "grid", gap: 16 }}>
+          <form onSubmit={handleSaveProfile} className="v2-profile-bar">
+            <div className="auth-v2-field">
+              <label htmlFor="p-name">Họ và tên</label>
+              <input id="p-name" type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
+            </div>
+            <div className="auth-v2-field">
+              <label htmlFor="p-height">Chiều cao (cm)</label>
+              <input id="p-height" type="number" min={100} max={250} step="0.5" value={heightCm} onChange={(e) => setHeightCm(e.target.value)} />
+            </div>
+            <div className="auth-v2-field">
+              <label htmlFor="p-level">Trình độ</label>
+              <select id="p-level" value={fitnessLevel} onChange={(e) => setFitnessLevel(e.target.value as FitnessLevel)}>
+                <option value="beginner">Người mới</option>
+                <option value="intermediate">Trung cấp</option>
+                <option value="advanced">Nâng cao</option>
+              </select>
+            </div>
+            <button type="submit" className="app-btn-primary" disabled={savingProfile}>
+              {savingProfile ? "Đang lưu..." : "Lưu hồ sơ"}
+            </button>
+          </form>
+
+          <form onSubmit={handleChangePassword} className="v2-profile-bar" style={{ gridTemplateColumns: "1fr 1fr auto", paddingTop: 14, borderTop: "1px solid var(--app-border)" }}>
+            <div className="auth-v2-field">
+              <label htmlFor="p-curpw">Mật khẩu hiện tại</label>
+              <input id="p-curpw" type="password" required value={curPw} onChange={(e) => setCurPw(e.target.value)} placeholder="••••••••" />
+            </div>
+            <div className="auth-v2-field">
+              <label htmlFor="p-newpw">Mật khẩu mới (≥ 6 ký tự)</label>
+              <input id="p-newpw" type="password" required minLength={6} value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="••••••••" />
+            </div>
+            <button type="submit" className="app-btn-ghost" disabled={savingPw}>
+              {savingPw ? "Đang đổi..." : "Đổi mật khẩu"}
+            </button>
+          </form>
+          {pwNotice && <small style={{ color: "var(--app-accent)", fontWeight: 700 }}>{pwNotice}</small>}
+        </div>
       )}
 
       {error && <div className="app-alert-error">{error}</div>}
@@ -293,7 +323,7 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
               <div className="v2-card-title">
                 <span>CHỈ SỐ TỔNG QUAN</span>
               </div>
-              <FormScoreRing score={computeOverallScore(summary)} size={104} label="ĐIỂM FORM TB" />
+              <FormScoreRing score={summary?.avg_form_score ?? null} size={104} label="ĐIỂM FORM TB" />
               <div className="v2-mini-kpis">
                 <div>
                   <span>BUỔI TẬP</span>
@@ -404,7 +434,7 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
 
 export default function DashboardPage() {
   return (
-    <AppShell breadcrumb="Tổng quan">
+    <AppShell breadcrumb="Tổng quan" userOnly={true}>
       {({ user, setUser }) => <DashboardContent user={user} setUser={setUser} />}
     </AppShell>
   );

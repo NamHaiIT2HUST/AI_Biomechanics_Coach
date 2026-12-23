@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "../../components/AppShell";
+import { apiFetch } from "../../lib/auth";
 
 type LiveRepRecord = {
   rep: number;
@@ -69,12 +71,20 @@ function LiveMirrorContent() {
   const [liveTrunk, setLiveTrunk] = useState<number | null>(null);
   const [liveCue, setLiveCue] = useState("Đứng ngang hông cách camera 2–3 mét rồi bấm Bắt đầu.");
   const [reps, setReps] = useState<LiveRepRecord[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const startedAtRef = useRef<number>(0);
+  const repsRef = useRef<LiveRepRecord[]>([]);
+
+  useEffect(() => {
+    repsRef.current = reps;
+  }, [reps]);
 
   useEffect(() => {
     voiceRef.current = voiceOn;
   }, [voiceOn]);
 
-  const stopMirror = useCallback(() => {
+  const stopMirror = useCallback(async (saveToHistory = false) => {
     cancelAnimationFrame(rafRef.current);
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
@@ -86,7 +96,37 @@ function LiveMirrorContent() {
     setStatus("idle");
     setLiveKnee(null);
     setLiveTrunk(null);
-    setLiveCue("Đã tạm dừng gương tập. Bạn có thể xem lại tổng kết buổi tập bên phải.");
+
+    const recorded = [...repsRef.current].reverse(); // chronological order
+    if (saveToHistory && recorded.length > 0) {
+      setSaving(true);
+      setLiveCue("Đang lưu kết quả buổi tập vào Dashboard...");
+      try {
+        const dur = startedAtRef.current ? (Date.now() - startedAtRef.current) / 1000 : recorded.length * 3;
+        const res = await apiFetch("/api/v1/analyses/live-session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            duration_s: Math.round(dur * 10) / 10,
+            reps: recorded.map((r) => ({
+              min_knee_angle: r.minKnee,
+              trunk_lean_at_bottom: r.maxTrunk,
+            })),
+          }),
+        });
+        if (!res.ok) throw new Error("Không thể lưu buổi tập Live.");
+        const data = await res.json();
+        setSavedId(data.id);
+        setLiveCue(`Đã lưu ${recorded.length} rep vào lịch sử Dashboard! Bạn có thể mở xem cùng HLV AI 3D.`);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Không thể lưu buổi tập Live.");
+        setLiveCue("Đã kết thúc buổi tập (chưa lưu được lên máy chủ).");
+      } finally {
+        setSaving(false);
+      }
+    } else {
+      setLiveCue("Đã kết thúc gương tập. Bạn có thể xem lại tổng kết buổi tập bên phải.");
+    }
   }, []);
 
   useEffect(() => {
@@ -100,9 +140,11 @@ function LiveMirrorContent() {
 
   async function startMirror() {
     setErrorMsg(null);
+    setSavedId(null);
     setStatus("loading");
     setLiveCue("Đang khởi tạo MediaPipe Pose WebAssembly và mở webcam...");
     fsmRef.current = { stage: "up", minKnee: 180, maxTrunk: 0, repCount: 0 };
+    startedAtRef.current = Date.now();
     setReps([]);
 
     try {
@@ -257,8 +299,8 @@ function LiveMirrorContent() {
             Giọng nhắc: {voiceOn ? "BẬT" : "TẮT"}
           </button>
           {status === "running" ? (
-            <button type="button" className="app-btn-primary" onClick={stopMirror}>
-              ■ Kết thúc
+            <button type="button" className="app-btn-primary" disabled={saving} onClick={() => stopMirror(true)}>
+              {saving ? "Đang lưu..." : "■ Kết thúc & Lưu"}
             </button>
           ) : (
             <button type="button" className="app-btn-primary" disabled={status === "loading"} onClick={startMirror}>
@@ -267,6 +309,17 @@ function LiveMirrorContent() {
           )}
         </div>
       </div>
+
+      {savedId && (
+        <div className="v2-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "12px 16px" }}>
+          <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--app-accent)" }}>
+            ✓ Đã lưu buổi tập Gương Live vào lịch sử Dashboard (không lưu hình ảnh webcam).
+          </span>
+          <Link href={`/studio?id=${savedId}`} className="app-btn-primary">
+            Mở xem với HLV AI 3D →
+          </Link>
+        </div>
+      )}
 
       {errorMsg && (
         <div className="message error" role="alert">
@@ -341,7 +394,7 @@ function LiveMirrorContent() {
 
 export default function LivePage() {
   return (
-    <AppShell breadcrumb="GƯƠNG TẬP TRỰC TIẾP">
+    <AppShell breadcrumb="Gương Live" userOnly={true}>
       {() => <LiveMirrorContent />}
     </AppShell>
   );

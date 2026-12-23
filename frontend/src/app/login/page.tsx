@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { BrandLogo } from "../../components/BrandLogo";
-import { loginUser } from "../../lib/auth";
+import { fetchCurrentUser, loginUser } from "../../lib/auth";
 
 function LoginForm() {
   const router = useRouter();
@@ -15,6 +15,18 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Redirect immediately if already authenticated
+  useEffect(() => {
+    let active = true;
+    fetchCurrentUser().then((u) => {
+      if (!active || !u) return;
+      router.replace(u.role === "admin" ? "/admin" : "/dashboard");
+    });
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();

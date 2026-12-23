@@ -131,6 +131,37 @@ export async function updateProfile(payload: {
   return (await res.json()) as User;
 }
 
+export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const url = path.startsWith("http") ? path : `${API}${path}`;
+  const headers = new Headers(init.headers || {});
+  const token = getStoredToken();
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const res = await fetch(url, {
+    ...init,
+    headers,
+    cache: "no-store",
+  });
+  if (res.status === 401 && typeof window !== "undefined") {
+    clearStoredToken();
+    const loc = window.location.pathname;
+    if (loc !== "/login" && loc !== "/register" && loc !== "/") {
+      window.location.replace(`/login?next=${encodeURIComponent(loc)}`);
+    }
+  }
+  return res;
+}
+
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  const res = await apiFetch("/api/v1/auth/change-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Không thể đổi mật khẩu."));
+}
+
 export async function logoutUser(): Promise<void> {
   const token = getStoredToken();
   if (token) {

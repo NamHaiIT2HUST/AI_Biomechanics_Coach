@@ -9,7 +9,7 @@ import { KinematicsChart, type KinematicsSeries } from "../../components/Kinemat
 import { RepCompareCard } from "../../components/RepCompareCard";
 import { RepTimelineBar } from "../../components/RepTimelineBar";
 import { VideoSkeletonOverlay } from "../../components/VideoSkeletonOverlay";
-import { API, authHeaders, mediaUrlWithToken } from "../../lib/auth";
+import { API, apiFetch, mediaUrlWithToken } from "../../lib/auth";
 
 type Rule = {
   rule_id: string;
@@ -88,6 +88,7 @@ type Job = {
   status: "queued" | "processing" | "completed" | "failed";
   original_filename?: string | null;
   has_video?: boolean;
+  form_score?: number | null;
   result: Result | null;
   error: string | null;
 };
@@ -140,6 +141,23 @@ const warningText: Record<string, string> = {
   fast_count_mode: "Chế độ đếm nhanh đang bật; có thể phát hiện thêm rep ngắn nhưng cũng dễ đếm nhầm hơn, hãy đối chiếu lại với video.",
   bilateral_supplement_enabled: "Đang bật chế độ thử nghiệm bổ sung rep hai bên; chỉ thêm rep rõ nét từ bên còn lại khi cả hai bên đều đủ dữ liệu.",
 };
+
+function formatWarningVi(raw: string): string {
+  if (warningText[raw]) return warningText[raw];
+  if (raw.startsWith("Detection and quality remain unvalidated")) {
+    return "Lưu ý: Ngưỡng đánh giá ở mức thử nghiệm; góc quay do người dùng chọn nên hãy đối chiếu thêm với video.";
+  }
+  if (raw.startsWith("Advisory: estimated camera view")) {
+    return "Góc quay ước lượng có thể chưa hoàn toàn vuông góc bên hông (90°); số đo góc 2D có thể có sai số nhẹ.";
+  }
+  if (raw.startsWith("Side-view metrics are unavailable")) {
+    return "Các ngưỡng góc hiện chỉ áp dụng cho góc quay bên hông (90°).";
+  }
+  if (raw.startsWith("Experimental bilateral supplement")) {
+    return "Đã bật bổ sung rep hai bên (thử nghiệm); hãy đối chiếu lại các rep bổ sung trên video.";
+  }
+  return raw;
+}
 const processingStages = [
   "Đọc video & kiểm tra siêu dữ liệu",
   "Trích xuất 33 khớp MediaPipe Heavy",
@@ -150,24 +168,6 @@ const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 const deg = (v: number | null) => (v == null ? "Không đo được" : `${v.toFixed(1)}°`);
 const sec = (v?: number) => (v == null ? "—" : `${v.toFixed(1)}s`);
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${Math.floor(s % 60).toString().padStart(2, "0")}.${Math.floor((s % 1) * 10)}`;
-
-function computeSessionScore(result: Result): number | null {
-  const reps = result.reps || [];
-  if (reps.length === 0) return null;
-  const depthPass =
-    reps.filter((r) => !r.assessment.some((a) => a.rule_id === "insufficient_depth" && a.status === "finding")).length /
-    reps.length;
-  const trunkPass =
-    reps.filter((r) => !r.assessment.some((a) => a.rule_id === "excessive_trunk_lean" && a.status === "finding")).length /
-    reps.length;
-  const smoothVals = reps
-    .map((r) => r.advanced_metrics?.smoothness_score)
-    .filter((v): v is number => typeof v === "number");
-  const smoothRatio = smoothVals.length > 0 ? smoothVals.reduce((a, b) => a + b, 0) / smoothVals.length / 100 : null;
-  let raw = smoothRatio != null ? depthPass * 45 + trunkPass * 35 + smoothRatio * 20 : depthPass * 55 + trunkPass * 45;
-  if (result.session_summary?.fatigue_indicator) raw -= 6;
-  return Math.max(0, Math.min(100, Math.round(raw)));
-}
 
 function buildBeginnerSummary(result: Result) {
   const reps = result.reps || [];
@@ -305,7 +305,7 @@ function StudioInner() {
   useEffect(() => {
     if (!queryId) return;
     let active = true;
-    fetch(`${API}/api/v1/analyses/${queryId}`, { headers: authHeaders() })
+    apiFetch(`/api/v1/analyses/${queryId}`)
       .then((res) => {
         if (res.status === 404 || res.status === 403 || res.status === 401) {
           throw new Error("Không tìm thấy phiên phân tích hoặc bạn không có quyền xem.");
@@ -343,7 +343,7 @@ function StudioInner() {
     if (!job || (job.status !== "queued" && job.status !== "processing")) return;
     const timer = setInterval(async () => {
       try {
-        const res = await fetch(`${API}/api/v1/analyses/${job.id}`, { headers: authHeaders() });
+        const res = await apiFetch(`/api/v1/analyses/${job.id}`);
         if (res.status === 404) {
           setJob(null);
           setNotice("Tác vụ phân tích này không còn trên máy chủ.");
@@ -388,9 +388,8 @@ function StudioInner() {
       form.append("camera_view", cameraView);
       form.append("count_mode", countMode);
       form.append("bilateral_supplement", bilateralSupplement ? "true" : "false");
-      const res = await fetch(`${API}/api/v1/analyses`, {
+      const res = await apiFetch("/api/v1/analyses", {
         method: "POST",
-        headers: authHeaders(),
         body: form,
       });
       const body = await res.json().catch(() => ({}));
@@ -471,9 +470,8 @@ function StudioInner() {
     setNotice(null);
     setDeleting(true);
     try {
-      const res = await fetch(`${API}/api/v1/analyses/${job.id}`, {
+      const res = await apiFetch(`/api/v1/analyses/${job.id}`, {
         method: "DELETE",
-        headers: authHeaders(),
       });
       if (res.status === 204 || res.status === 404) {
         setJob(null);
@@ -503,7 +501,7 @@ function StudioInner() {
     job ? mediaUrlWithToken(`${API}/api/v1/analyses/${job.id}/reps/${repId}/snapshot`) : "";
   const hasOverlayJoints = Boolean(result?.kinematics_series?.joints?.some((j) => j != null));
   const beginnerSummary = result ? buildBeginnerSummary(result) : null;
-  const sessionScore = result ? computeSessionScore(result) : null;
+  const sessionScore = job?.form_score ?? null;
 
   const topActions = inStudio ? (
     <>
@@ -587,28 +585,33 @@ function StudioInner() {
                     <small>MP4 hoặc MOV · tối đa 100 MiB</small>
                   </label>
 
-                  <label className="field-label" htmlFor="camera-view">
-                    Góc quay của video
-                  </label>
-                  <div className="select-wrap">
-                    <select id="camera-view" value={cameraView} disabled={busy} onChange={(e) => setCameraView(e.target.value)}>
-                      <option value="side_90deg">Nhìn từ bên hông (khuyến nghị)</option>
-                      <option value="front_0deg">Nhìn trực diện</option>
-                      <option value="unknown">Chưa rõ góc quay</option>
-                    </select>
+                  <div className="studio-upload-row2">
+                    <div>
+                      <label className="field-label" htmlFor="camera-view">
+                        Góc quay của video
+                      </label>
+                      <div className="select-wrap">
+                        <select id="camera-view" value={cameraView} disabled={busy} onChange={(e) => setCameraView(e.target.value)}>
+                          <option value="side_90deg">Bên hông (khuyến nghị)</option>
+                          <option value="front_0deg">Trực diện</option>
+                          <option value="unknown">Chưa rõ</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="field-label" htmlFor="count-mode">
+                        Tốc độ đếm rep
+                      </label>
+                      <div className="select-wrap">
+                        <select id="count-mode" value={countMode} disabled={busy} onChange={(e) => setCountMode(e.target.value)}>
+                          <option value="standard">Mặc định (≥ 1,0s)</option>
+                          <option value="fast">Nhanh (≥ 0,8s)</option>
+                        </select>
+                      </div>
+                    </div>
                   </div>
 
-                  <label className="field-label" htmlFor="count-mode">
-                    Tốc độ đếm rep
-                  </label>
-                  <div className="select-wrap">
-                    <select id="count-mode" value={countMode} disabled={busy} onChange={(e) => setCountMode(e.target.value)}>
-                      <option value="standard">Mặc định · từ 1,0 giây</option>
-                      <option value="fast">Nhanh · từ 0,8 giây (khi squat nhanh)</option>
-                    </select>
-                  </div>
-
-                  <label className="field-label" style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                  <label className="field-label studio-check-row">
                     <input
                       type="checkbox"
                       checked={bilateralSupplement}
@@ -618,8 +621,8 @@ function StudioInner() {
                     <span>Bổ sung rep hai bên (thử nghiệm)</span>
                   </label>
 
-                  <button className="primary" style={{ marginTop: 14 }} type="submit" disabled={!file || busy}>
-                    {busy ? "Đang xử lý..." : "Bắt đầu phân tích"}
+                  <button className="primary" style={{ marginTop: 12 }} type="submit" disabled={!file || busy}>
+                    {busy ? "Đang tải lên & phân tích..." : "▶ Bắt đầu phân tích"}
                   </button>
 
                   {error && (
@@ -787,7 +790,7 @@ function StudioInner() {
 
               {warnings.length > 0 && (
                 <div className="message caution" style={{ marginTop: 0 }}>
-                  {warnings.map((w) => warningText[w] || w).join(" ")}
+                  {warnings.map((w) => formatWarningVi(w)).join(" ")}
                 </div>
               )}
 

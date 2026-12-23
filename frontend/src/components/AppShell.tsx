@@ -11,6 +11,7 @@ type AppShellProps = {
   topActions?: ReactNode;
   contentClassName?: string;
   requireAdmin?: boolean;
+  userOnly?: boolean;
   children: (ctx: { user: User; setUser: (u: User) => void }) => ReactNode;
 };
 
@@ -48,7 +49,14 @@ const ICONS = {
   ),
 };
 
-export function AppShell({ breadcrumb, topActions, contentClassName, requireAdmin = false, children }: AppShellProps) {
+export function AppShell({
+  breadcrumb,
+  topActions,
+  contentClassName,
+  requireAdmin = false,
+  userOnly = false,
+  children,
+}: AppShellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
@@ -74,13 +82,17 @@ export function AppShell({ breadcrumb, topActions, contentClassName, requireAdmi
         router.replace("/dashboard");
         return;
       }
+      if (userOnly && u.role === "admin") {
+        router.replace("/admin");
+        return;
+      }
       setUser(u);
       setChecking(false);
     });
     return () => {
       active = false;
     };
-  }, [router, pathname, requireAdmin]);
+  }, [router, pathname, requireAdmin, userOnly]);
 
   function toggleTheme() {
     setTheme((prev) => {
