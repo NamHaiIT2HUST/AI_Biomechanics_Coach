@@ -55,6 +55,20 @@ def test_live_session_save_and_change_password(tmp_path):
         empty = client.post('/api/v1/analyses/live-session', headers=hdr, json={'duration_s': 10.0, 'reps': []})
         assert empty.status_code == 422
 
+        # Out-of-range angles & negative duration rejected
+        bad_angle = client.post(
+            '/api/v1/analyses/live-session',
+            headers=hdr,
+            json={'duration_s': 10.0, 'reps': [{'min_knee_angle': -5.0, 'trunk_lean_at_bottom': 30.0}]},
+        )
+        assert bad_angle.status_code == 422
+        bad_dur = client.post(
+            '/api/v1/analyses/live-session',
+            headers=hdr,
+            json={'duration_s': -2.0, 'reps': [{'min_knee_angle': 90.0, 'trunk_lean_at_bottom': 30.0}]},
+        )
+        assert bad_dur.status_code == 422
+
         # Save valid live session
         saved = client.post(
             '/api/v1/analyses/live-session',
@@ -82,6 +96,12 @@ def test_live_session_save_and_change_password(tmp_path):
         assert d['avg_form_score'] == 100
         assert d['recent_trend'][0]['form_score'] == 100
 
+        # Login from a second device before changing password
+        second_login = client.post('/api/v1/auth/login', json={'email': 'live@example.com', 'password': 'oldpassword'})
+        assert second_login.status_code == 200
+        other_hdr = {'Authorization': f"Bearer {second_login.json()['access_token']}"}
+        assert client.get('/api/v1/auth/me', headers=other_hdr).status_code == 200
+
         # Change password checks old password first
         bad_pw = client.post(
             '/api/v1/auth/change-password',
@@ -96,5 +116,44 @@ def test_live_session_save_and_change_password(tmp_path):
             json={'current_password': 'oldpassword', 'new_password': 'newpassword123'},
         )
         assert ok_pw.status_code == 204
+        # Current session stays valid, other device session is revoked
+        assert client.get('/api/v1/auth/me', headers=hdr).status_code == 200
+        assert client.get('/api/v1/auth/me', headers=other_hdr).status_code == 401
         assert client.post('/api/v1/auth/login', json={'email': 'live@example.com', 'password': 'oldpassword'}).status_code == 401
         assert client.post('/api/v1/auth/login', json={'email': 'live@example.com', 'password': 'newpassword123'}).status_code == 200
+
+
+def test_coach_force_regenerate_preserves_history_on_error(tmp_path, monkeypatch):
+    from app.api import coach as coach_api
+
+    app = create_app(storage_dir=tmp_path / 'store_coach')
+    with TestClient(app) as client:
+        reg = client.post(
+            '/api/v1/auth/register',
+            json={'email': 'coachsafe@example.com', 'password': 'password123', 'full_name': 'Coach Safe'},
+        )
+        hdr = {'Authorization': f"Bearer {reg.json()['access_token']}"}
+        saved = client.post(
+            '/api/v1/analyses/live-session',
+            headers=hdr,
+            json={'duration_s': 10.0, 'reps': [{'min_knee_angle': 92.0, 'trunk_lean_at_bottom': 34.0}]},
+        )
+        analysis_id = saved.json()['id']
+
+        first = client.post(f'/api/v1/analyses/{analysis_id}/coach/summary', headers=hdr)
+        assert first.status_code == 200
+        original_id = first.json()['assistant_message']['id']
+
+        def boom(**kwargs):
+            raise RuntimeError('upstream timeout')
+
+        monkeypatch.setattr(coach_api, 'generate_coach_reply', boom)
+        with TestClient(app, raise_server_exceptions=False) as err_client:
+            failed = err_client.post(f'/api/v1/analyses/{analysis_id}/coach/summary?force=true', headers=hdr)
+            assert failed.status_code == 500
+
+        # Existing summary must still be intact!
+        msgs = client.get(f'/api/v1/analyses/{analysis_id}/coach/messages', headers=hdr)
+        assert msgs.status_code == 200
+        assert len(msgs.json()['messages']) == 1
+        assert msgs.json()['messages'][0]['id'] == original_id

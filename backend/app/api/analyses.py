@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 import cv2
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from app.api.auth import get_optional_user, require_user
@@ -85,13 +85,13 @@ class DashboardSummaryResponse(BaseModel):
 
 
 class LiveRepInput(BaseModel):
-    min_knee_angle: float
-    trunk_lean_at_bottom: float
+    min_knee_angle: float = Field(ge=0.0, le=180.0, allow_inf_nan=False)
+    trunk_lean_at_bottom: float = Field(ge=0.0, le=120.0, allow_inf_nan=False)
 
 
 class LiveSessionRequest(BaseModel):
-    duration_s: float = 0.0
-    reps: list[LiveRepInput]
+    duration_s: float = Field(default=0.0, ge=0.0, le=7200.0, allow_inf_nan=False)
+    reps: list[LiveRepInput] = Field(min_length=1, max_length=200)
 
 
 def response(row, store=None):

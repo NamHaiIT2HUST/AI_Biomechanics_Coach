@@ -200,6 +200,18 @@ class AnalysisStore:
         with self.connect() as conn:
             conn.execute('DELETE FROM sessions WHERE token_hash=?', (token_hash,))
 
+    def delete_other_sessions(self, user_id: str, keep_raw_token: str | None = None) -> int:
+        with self.connect() as conn:
+            if keep_raw_token:
+                keep_hash = hash_session_token(keep_raw_token)
+                cur = conn.execute(
+                    'DELETE FROM sessions WHERE user_id=? AND token_hash!=?',
+                    (user_id, keep_hash),
+                )
+            else:
+                cur = conn.execute('DELETE FROM sessions WHERE user_id=?', (user_id,))
+            return cur.rowcount
+
     # ── Analyses ────────────────────────────────────────────────────────────
     def mark_interrupted(self):
         with self.connect() as conn:

@@ -16,6 +16,10 @@ _summary_locks: dict[str, asyncio.Lock] = {}
 
 
 def _lock_for(analysis_id: str) -> asyncio.Lock:
+    if len(_summary_locks) > 512:
+        for key, existing_lock in list(_summary_locks.items()):
+            if key != analysis_id and not existing_lock.locked():
+                _summary_locks.pop(key, None)
     lock = _summary_locks.get(analysis_id)
     if lock is None:
         lock = asyncio.Lock()
@@ -83,8 +87,6 @@ async def create_coach_summary(
                 assistant_message=ChatMessageResponse(**existing[0]),
                 quick_prompts=QUICK_PROMPTS,
             )
-        if force:
-            store.delete_chat_messages(row['id'])
 
         prompt = (
             "Hãy tóm tắt buổi tập Squat này thật dễ hiểu cho người tập mới theo đúng cấu trúc 3 phần: "
@@ -97,6 +99,8 @@ async def create_coach_summary(
             history=[],
             user_message=prompt,
         )
+        if force:
+            store.delete_chat_messages(row['id'])
         saved = store.add_chat_message(
             analysis_id=row['id'],
             role='assistant',

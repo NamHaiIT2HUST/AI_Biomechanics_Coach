@@ -189,5 +189,7 @@ def change_password(payload: ChangePasswordRequest, request: Request):
         new_hash = hash_password(payload.new_password)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    request.app.state.analysis_store.update_user_password(user['id'], new_hash)
+    store = request.app.state.analysis_store
+    store.update_user_password(user['id'], new_hash)
+    store.delete_other_sessions(user['id'], keep_raw_token=extract_token(request))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
