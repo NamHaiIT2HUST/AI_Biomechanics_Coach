@@ -9,7 +9,8 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.analyses import _check_access
 from app.api.auth import get_optional_user
-from app.services.coach_agent import QUICK_PROMPTS, generate_coach_reply
+from app.core.coach_kb import build_context_quick_prompts
+from app.services.coach_agent import build_structured_brief, generate_coach_reply
 
 router = APIRouter(prefix='/api/v1/analyses', tags=['coach'])
 _summary_locks: dict[str, asyncio.Lock] = {}
@@ -36,9 +37,40 @@ class ChatMessageResponse(BaseModel):
     created_at: str
 
 
+class CitedRep(BaseModel):
+    rep_id: int
+    bottom_time_s: float
+    label: str
+
+
+class PriorityFix(BaseModel):
+    title: str
+    detail: str
+    cited_reps: list[CitedRep] = []
+
+
+class RecommendedDrill(BaseModel):
+    id: str
+    name: str
+    prescription: str
+    how_to: str
+    rationale: str
+    citation: str
+
+
+class CoachBrief(BaseModel):
+    verdict_tone: Literal['positive', 'caution', 'neutral']
+    headline: str
+    good_points: list[str]
+    priority_fix: PriorityFix
+    recommended_drill: RecommendedDrill
+    confidence_note: str | None = None
+
+
 class CoachMessagesResponse(BaseModel):
     messages: list[ChatMessageResponse]
     quick_prompts: list[str]
+    brief: CoachBrief
 
 
 class CoachChatRequest(BaseModel):
@@ -49,6 +81,7 @@ class CoachReplyResponse(BaseModel):
     user_message: ChatMessageResponse | None = None
     assistant_message: ChatMessageResponse
     quick_prompts: list[str]
+    brief: CoachBrief
 
 
 def _get_completed_row(analysis_id: UUID, request: Request) -> tuple[dict, dict | None]:
@@ -67,7 +100,11 @@ def _get_completed_row(analysis_id: UUID, request: Request) -> tuple[dict, dict 
 def get_coach_messages(analysis_id: UUID, request: Request):
     row, _ = _get_completed_row(analysis_id, request)
     msgs = request.app.state.analysis_store.list_chat_messages(row['id'])
-    return CoachMessagesResponse(messages=[ChatMessageResponse(**m) for m in msgs], quick_prompts=QUICK_PROMPTS)
+    return CoachMessagesResponse(
+        messages=[ChatMessageResponse(**m) for m in msgs],
+        quick_prompts=build_context_quick_prompts(row['result']),
+        brief=CoachBrief(**build_structured_brief(row['result'])),
+    )
 
 
 @router.post('/{analysis_id}/coach/summary', response_model=CoachReplyResponse)
@@ -78,6 +115,8 @@ async def create_coach_summary(
 ):
     row, user = _get_completed_row(analysis_id, request)
     store = request.app.state.analysis_store
+    prompts = build_context_quick_prompts(row['result'])
+    brief = CoachBrief(**build_structured_brief(row['result']))
 
     async with _lock_for(row['id']):
         existing = store.list_chat_messages(row['id'])
@@ -85,7 +124,8 @@ async def create_coach_summary(
             return CoachReplyResponse(
                 user_message=None,
                 assistant_message=ChatMessageResponse(**existing[0]),
-                quick_prompts=QUICK_PROMPTS,
+                quick_prompts=prompts,
+                brief=brief,
             )
 
         prompt = (
@@ -111,7 +151,8 @@ async def create_coach_summary(
         return CoachReplyResponse(
             user_message=None,
             assistant_message=ChatMessageResponse(**saved),
-            quick_prompts=QUICK_PROMPTS,
+            quick_prompts=prompts,
+            brief=brief,
         )
 
 
@@ -148,5 +189,6 @@ async def chat_with_coach(analysis_id: UUID, payload: CoachChatRequest, request:
     return CoachReplyResponse(
         user_message=ChatMessageResponse(**user_msg),
         assistant_message=ChatMessageResponse(**assistant_msg),
-        quick_prompts=QUICK_PROMPTS,
+        quick_prompts=build_context_quick_prompts(row['result']),
+        brief=CoachBrief(**build_structured_brief(row['result'])),
     )

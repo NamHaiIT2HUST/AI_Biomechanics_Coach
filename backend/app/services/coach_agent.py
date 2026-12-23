@@ -8,6 +8,7 @@ import urllib.request
 from typing import Any
 
 from app.config import settings
+from app.core.coach_kb import build_context_quick_prompts, select_kb_entry
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +82,13 @@ def build_biomechanics_context(result: dict[str, Any] | None, user: dict[str, An
         "warnings": [w for w in (res.get("warnings") or []) if w],
         "session_summary": summary,
         "reps": reps_out,
+    }
+    _, kb_drill = select_kb_entry(res)
+    ctx["recommended_kb_drill"] = {
+        "name": kb_drill["name"],
+        "prescription": kb_drill["prescription"],
+        "how_to": kb_drill["how_to"],
+        "citation": kb_drill["citation"],
     }
     if user:
         ctx["user_profile"] = {
@@ -315,3 +323,150 @@ def generate_coach_reply(
             return out
 
     return _offline_reply(context, user_message), "offline"
+
+
+def build_structured_brief(result: dict[str, Any] | None) -> dict[str, Any]:
+    """Build a deterministic, fact-checked Coach Brief backed by Mini-RAG drills and exact Rep timestamps."""
+    res = result or {}
+    reps = res.get("reps") or []
+    summary = res.get("session_summary") or {}
+    coverage = res.get("coverage") or {}
+    video = res.get("video") or {}
+    warnings = [w for w in (res.get("warnings") or []) if w]
+
+    pattern, drill = select_kb_entry(res)
+
+    def _cite(rep: dict[str, Any]) -> dict[str, Any]:
+        rid = int(rep.get("rep_id", 0))
+        bt = round(float(rep.get("bottom_time_s") or 0.0), 1)
+        return {"rep_id": rid, "bottom_time_s": bt, "label": f"Rep {rid} · {bt:.1f}s"}
+
+    confidence_parts: list[str] = []
+    if coverage.get("status") == "partial":
+        confidence_parts.append("Một phần khung hình có độ rõ thấp hoặc khớp sát mép khung.")
+    if video.get("camera_view") != "side_90deg" or "camera_view_not_side" in warnings:
+        confidence_parts.append("Góc quay chưa phải bên hông chuẩn (90°); hãy đối chiếu trực tiếp với video.")
+    confidence_note = " ".join(confidence_parts) if confidence_parts else None
+
+    if not reps:
+        return {
+            "verdict_tone": "caution",
+            "headline": "Chưa phát hiện đủ 1 rep Squat hoàn chỉnh",
+            "good_points": ["Video đã được giải mã và trích xuất khung xương MediaPipe thành công."],
+            "priority_fix": {
+                "title": "Kiểm tra góc quay & biên độ chuyển động",
+                "detail": "Đặt máy ngang hông (90°), cách 2–3 m thấy trọn từ đầu đến bàn chân, hoặc thử chế độ đếm nhanh 0,8s.",
+                "cited_reps": [],
+            },
+            "recommended_drill": drill,
+            "confidence_note": confidence_note,
+        }
+
+    depth_bad = [
+        r
+        for r in reps
+        if any(a.get("rule_id") == "insufficient_depth" and a.get("status") == "finding" for a in (r.get("assessment") or []))
+    ]
+    trunk_bad = [
+        r
+        for r in reps
+        if any(a.get("rule_id") == "excessive_trunk_lean" and a.get("status") == "finding" for a in (r.get("assessment") or []))
+    ]
+    trunk_dom = [
+        r for r in reps if (r.get("advanced_metrics") or {}).get("alignment_pattern") == "trunk_dominant"
+    ]
+
+    knee_vals = [float(r["min_knee_angle"]) for r in reps if r.get("min_knee_angle") is not None]
+    trunk_vals = [float(r["trunk_lean_at_bottom"]) for r in reps if r.get("trunk_lean_at_bottom") is not None]
+    avg_knee = round(sum(knee_vals) / len(knee_vals), 1) if knee_vals else None
+    avg_trunk = round(sum(trunk_vals) / len(trunk_vals), 1) if trunk_vals else None
+
+    good_points: list[str] = [f"Hoàn thành {len(reps)} rep Squat rõ ràng."]
+    if not depth_bad and avg_knee is not None:
+        good_points.append(f"Độ sâu gối trung bình đạt {avg_knee:.1f}° (trong ngưỡng tham chiếu ≤ 100°).")
+    elif len(reps) - len(depth_bad) > 0:
+        good_points.append(f"{len(reps) - len(depth_bad)}/{len(reps)} rep đạt độ sâu gối tốt.")
+    if not trunk_bad and avg_trunk is not None:
+        good_points.append(f"Độ ngả thân ổn định ở mức {avg_trunk:.1f}° (≤ 45°).")
+
+    if pattern == "insufficient_depth":
+        worst = max(depth_bad, key=lambda r: float(r.get("min_knee_angle") or 0.0))
+        return {
+            "verdict_tone": "caution",
+            "headline": f"Cần cải thiện độ sâu gối ở {len(depth_bad)}/{len(reps)} rep",
+            "good_points": good_points,
+            "priority_fix": {
+                "title": "Hạ hông sâu thêm một chút trong biên độ thoải mái",
+                "detail": (
+                    f"Góc gối tại đáy vượt ngưỡng 100° (cao nhất {float(worst.get('min_knee_angle') or 0):.1f}° ở Rep {worst['rep_id']}). "
+                    "Bấm vào chip rep bên dưới để xem ngay khung hình điểm đáy."
+                ),
+                "cited_reps": [_cite(r) for r in depth_bad[:4]],
+            },
+            "recommended_drill": drill,
+            "confidence_note": confidence_note,
+        }
+
+    if pattern == "excessive_trunk_lean":
+        worst = max(trunk_bad, key=lambda r: float(r.get("trunk_lean_at_bottom") or 0.0))
+        return {
+            "verdict_tone": "caution",
+            "headline": f"Thân người hơi đổ về trước ở {len(trunk_bad)}/{len(reps)} rep",
+            "good_points": good_points,
+            "priority_fix": {
+                "title": "Giữ ngực mở và gồng chặt bụng khi xuống đáy",
+                "detail": (
+                    f"Độ ngả thân vượt ngưỡng 45° (cao nhất {float(worst.get('trunk_lean_at_bottom') or 0):.1f}° ở Rep {worst['rep_id']}). "
+                    "Bấm chip rep bên dưới để đối chiếu tư thế lưng ngay trên video."
+                ),
+                "cited_reps": [_cite(r) for r in trunk_bad[:4]],
+            },
+            "recommended_drill": drill,
+            "confidence_note": confidence_note,
+        }
+
+    if pattern == "trunk_dominant_alignment":
+        return {
+            "verdict_tone": "caution",
+            "headline": "Đạt ngưỡng cơ bản, nhưng trục thân hơi thiên về gập hông",
+            "good_points": good_points,
+            "priority_fix": {
+                "title": "Cân bằng góc thân và ống chân song song hơn",
+                "detail": "Một số rep có thân gập nhiều hơn góc ống chân. Kiểm tra độ linh hoạt cổ chân và giữ tạ gần trọng tâm.",
+                "cited_reps": [_cite(r) for r in trunk_dom[:4]],
+            },
+            "recommended_drill": drill,
+            "confidence_note": confidence_note,
+        }
+
+    if pattern == "fatigue_late_set":
+        last_rep = reps[-1]
+        return {
+            "verdict_tone": "caution",
+            "headline": "Kỹ thuật đạt ngưỡng nhưng có dấu hiệu mỏi ở cuối set",
+            "good_points": good_points,
+            "priority_fix": {
+                "title": "Giữ nhịp đẩy lên ổn định ở các rep cuối",
+                "detail": "Tốc độ đẩy lên giảm hoặc thân hơi đổ thêm về cuối hiệp. Nên nghỉ đủ 90–120 giây giữa các set.",
+                "cited_reps": [_cite(last_rep)],
+            },
+            "recommended_drill": drill,
+            "confidence_note": confidence_note,
+        }
+
+    best = min(reps, key=lambda r: float(r.get("min_knee_angle") or 999.0))
+    return {
+        "verdict_tone": "positive",
+        "headline": f"Buổi tập ổn định — {len(reps)}/{len(reps)} rep đạt ngưỡng tham khảo",
+        "good_points": good_points,
+        "priority_fix": {
+            "title": "Duy trì nhịp kiểm soát & tăng dần độ ổn định",
+            "detail": (
+                f"Chưa ghi nhận sai lệch nổi bật so với ngưỡng thử nghiệm. "
+                f"Rep {best['rep_id']} đạt độ sâu tốt nhất ({float(best.get('min_knee_angle') or 0):.1f}°)."
+            ),
+            "cited_reps": [_cite(best)],
+        },
+        "recommended_drill": drill,
+        "confidence_note": confidence_note,
+    }

@@ -155,5 +155,40 @@ def test_coach_force_regenerate_preserves_history_on_error(tmp_path, monkeypatch
         # Existing summary must still be intact!
         msgs = client.get(f'/api/v1/analyses/{analysis_id}/coach/messages', headers=hdr)
         assert msgs.status_code == 200
-        assert len(msgs.json()['messages']) == 1
-        assert msgs.json()['messages'][0]['id'] == original_id
+        body = msgs.json()
+        assert len(body['messages']) == 1
+        assert body['messages'][0]['id'] == original_id
+        # Structured brief & Mini-RAG drill present and fact-checked
+        assert body['brief']['verdict_tone'] == 'positive'
+        assert body['brief']['recommended_drill']['citation']
+        assert body['brief']['priority_fix']['cited_reps'][0]['rep_id'] == 1
+        assert len(body['quick_prompts']) == 3
+
+
+def test_coach_structured_brief_cites_actual_finding_reps(tmp_path):
+    app = create_app(storage_dir=tmp_path / 'store_brief')
+    with TestClient(app) as client:
+        reg = client.post(
+            '/api/v1/auth/register',
+            json={'email': 'brief@example.com', 'password': 'password123', 'full_name': 'Brief User'},
+        )
+        hdr = {'Authorization': f"Bearer {reg.json()['access_token']}"}
+        saved = client.post(
+            '/api/v1/analyses/live-session',
+            headers=hdr,
+            json={
+                'duration_s': 12.0,
+                'reps': [
+                    {'min_knee_angle': 90.0, 'trunk_lean_at_bottom': 32.0},
+                    {'min_knee_angle': 114.0, 'trunk_lean_at_bottom': 36.0},
+                ],
+            },
+        )
+        analysis_id = saved.json()['id']
+        res = client.get(f'/api/v1/analyses/{analysis_id}/coach/messages', headers=hdr)
+        assert res.status_code == 200
+        data = res.json()
+        assert data['brief']['verdict_tone'] == 'caution'
+        assert data['brief']['recommended_drill']['id'] == 'goblet_pause_box_squat'
+        assert [c['rep_id'] for c in data['brief']['priority_fix']['cited_reps']] == [2]
+        assert 'Rep 2' in data['quick_prompts'][0]
