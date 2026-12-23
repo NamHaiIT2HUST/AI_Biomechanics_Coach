@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { BrandLogo } from "../components/BrandLogo";
-import { FaqAccordion } from "../components/landing/FaqAccordion";
 import { HeroBiomechanics3D } from "../components/landing/HeroBiomechanics3D";
 import { LandingSandboxDemo } from "../components/landing/LandingSandboxDemo";
 import { ScrollReveal } from "../components/landing/ScrollReveal";
@@ -18,288 +17,237 @@ const COPY = {
   vi: {
     nav: [
       { id: "hero", label: "Tổng quan" },
-      { id: "pillars", label: "Kiến trúc" },
-      { id: "exercises", label: "Bài tập" },
-      { id: "sandbox", label: "Mô phỏng" },
+      { id: "benefits", label: "Tính năng" },
+      { id: "filming", label: "Cách quay" },
+      { id: "pipeline", label: "Quy trình" },
+      { id: "demo", label: "Mô phỏng" },
+      { id: "trust", label: "Giới hạn" },
       { id: "roadmap", label: "Lộ trình" },
-      { id: "faq", label: "FAQ" },
     ],
     login: "Đăng nhập / Đăng ký",
     dashboard: "Dashboard",
-    heroBadge: "AI BIOMECHANICS PLATFORM • MULTI-EXERCISE VISION",
-    heroTitle1: "Phân tích chuyển động Gym bằng ",
-    heroTitleGrad: "Computer Vision & HLV AI",
+    heroBadge: "AI BIOMECHANICS COACH • SQUAT v1.0",
+    heroTitle1: "AI Biomechanics Coach ",
+    heroTitleGrad: "for Squat",
     heroDesc:
-      "Nền tảng phân tích sinh cơ học thời gian thực giúp chuẩn hóa kỹ thuật tập luyện đa bài tập — khởi đầu chuyên sâu với Squat v1.0 và mở rộng toàn thân cho Deadlift, Lunge, Push-up.",
-    ctaPrimaryGuest: "Trải nghiệm ngay",
-    ctaPrimaryUser: "Vào Dashboard",
+      "Tải video Squat của bạn lên để đếm rep tự động, đo góc gối, độ ngả thân, xem khung xương trực tiếp và nhận tóm tắt dễ hiểu từ HLV AI — minh bạch ngưỡng đo và cảnh báo độ tin cậy.",
+    ctaPrimaryGuest: "Phân tích video Squat",
+    ctaPrimaryUser: "Vào không gian tập",
     ctaSecondary: "Xem mô phỏng ↓",
-    trust: ["✓ 33 khớp 2D/3D", "✓ Gương Webcam Live", "✓ HLV AI bám sát số đo"],
+    trustPills: ["✓ Đếm Rep & đo góc khớp", "✓ Khung xương trực tiếp", "✓ Xử lý 100% cục bộ"],
     hint3d: "Rê chuột để xoay 3D • Nhấn để quét động học",
-    pillarsEyebrow: "KIẾN TRÚC 3 TẦNG",
-    pillarsTitle: "Một lõi sinh cơ học cho mọi bài tập sức mạnh",
-    pillarsDesc: "Tách biệt lớp trích xuất khung xương, bộ luật cấu hình JSON và HLV AI để mở rộng nhanh, minh bạch.",
-    pillars: [
+
+    // 2. Bạn nhận được gì?
+    benEyebrow: "BẠN NHẬN ĐƯỢC GÌ?",
+    benTitle: "4 kết quả rõ ràng sau mỗi video Squat",
+    benDesc: "Không cần biết chuyên sâu về cơ sinh học — mọi chỉ số đều được trực quan hóa để hiểu ngay trong 5 giây.",
+    benefits: [
       {
-        num: "01",
-        tag: "COMPUTER VISION",
-        badge: "MediaPipe 33 Khớp",
-        title: "Nhận diện khung xương chính xác",
-        desc: "Trích xuất 33 khớp 2D/3D từng khung hình, tự lọc nhiễu độ rõ và vẽ khung xương đổi màu trực tiếp trên video.",
+        code: "REP COUNT",
+        title: "Đếm số Rep & Tách pha",
+        metric: "Hạ xuống · Đáy · Đẩy lên",
+        desc: "Tự động phát hiện từng rep hoàn chỉnh, đo thời gian từng pha và đánh dấu mốc đáy trên dòng thời gian video.",
         accent: "accent-lime",
       },
       {
-        num: "02",
-        tag: "BIOMECHANICS ENGINE",
-        badge: "Cấu hình đa bài tập",
-        title: "Đo góc khớp & Phân đoạn Rep",
-        desc: "Lọc Savitzky-Golay không trễ pha, tách pha tự động, đo góc gối, ngả thân, vận tốc và nhận diện mỏi cuối set.",
+        code: "KNEE ANGLE",
+        title: "Góc gối tại điểm đáy",
+        metric: "Tham chiếu ≤ 100°",
+        desc: "Đo góc gập gối nhỏ nhất của mỗi rep giúp bạn biết mình đã xuống đủ sâu hay còn hơi nông.",
         accent: "accent-emerald",
       },
       {
-        num: "03",
-        tag: "AI COACH AGENT",
-        badge: "Gemini / OpenAI",
-        title: "Tư vấn 1-1 bám sát số đo thật",
-        desc: "Chuyển hóa dữ liệu JSON thành nhận xét dễ hiểu trong 5 giây, kèm theo dõi lịch sử cá nhân và gương Webcam trực tiếp.",
+        code: "TRUNK LEAN",
+        title: "Độ ngả thân người",
+        metric: "Tham chiếu ≤ 45°",
+        desc: "Đo độ nghiêng lưng so với trục thẳng đứng, kết hợp so sánh thân–ống chân và dấu hiệu mỏi cuối set.",
         accent: "accent-cyan",
       },
-    ],
-    exEyebrow: "THƯ VIỆN BÀI TẬP",
-    exTitle: "Khởi đầu với Squat v1.0, mở rộng hệ sinh thái toàn thân",
-    exDesc: "Mỗi bài tập đều được chuẩn hóa khớp mục tiêu, kiểm chứng định lượng và tích hợp chung vào Studio.",
-    exMetricLabel: "Chỉ số trọng tâm:",
-    exCta: "Thử phân tích Squat →",
-    exercises: [
       {
-        code: "SQUAT",
-        name: "Barbell & Bodyweight Squat",
-        status: "live" as const,
-        badge: "v1.0 • Hoạt động",
-        metrics: "Độ sâu gối · Ngả thân · Thân–ống chân · Tempo",
-        desc: "Đã hoàn thiện Studio phân tích, Gương Live Webcam và kiểm chứng định lượng trên tập REHAB24-6.",
-      },
-      {
-        code: "DEADLIFT",
-        name: "Conventional & Romanian Deadlift",
-        status: "planned" as const,
-        badge: "v2.0 • Mở rộng",
-        metrics: "Bản lề hông · Trục cột sống · Quỹ đạo tạ",
-        desc: "Cảnh báo sớm lỗi cong lưng dưới, kéo hông sớm và mất ổn định trọng tâm khi nâng tải.",
-      },
-      {
-        code: "LUNGE",
-        name: "Lunge & Bulgarian Split Squat",
-        status: "planned" as const,
-        badge: "v2.0 • Mở rộng",
-        metrics: "Cân bằng trái–phải · Độ lệch gối (Valgus)",
-        desc: "Đánh giá đối xứng hai chân kết hợp góc quay chính diện và góc chéo.",
-      },
-      {
-        code: "UPPER",
-        name: "Push-up & Overhead Press",
-        status: "planned" as const,
-        badge: "v2.0 • Mở rộng",
-        metrics: "Góc khuỷu tay · Độ võng lưng · Trục đẩy vai",
-        desc: "Hoàn thiện hệ sinh thái toàn thân trên cùng lõi Pose 33 khớp và AI Coach Agent.",
+        code: "OVERLAY & AI",
+        title: "Khung xương & HLV AI",
+        metric: "Live Canvas + Chat 1-1",
+        desc: "Vẽ khung xương đổi màu trực tiếp trên video, xuất ảnh chụp đáy rep và hỏi đáp 1-1 với HLV AI 3D.",
+        accent: "accent-lime",
       },
     ],
-    sandboxEyebrow: "MÔ PHỎNG TƯƠNG TÁC",
-    sandboxTitle: "Cách AI đọc lỗi và giải thích trong 5 giây",
-    sandboxDesc: "Chọn 1 trong 3 tình huống mẫu để xem khung xương, vòng điểm Form và phản hồi HLV AI thay đổi trực tiếp.",
-    metrics: [
-      { value: "33", unit: "khớp 2D/3D", label: "Lõi MediaPipe Heavy dùng chung" },
-      { value: "195", unit: "rep chuẩn", label: "Đối chuẩn trên tập REHAB24-6" },
-      { value: "162/162", unit: "tests PASS", label: "Kiểm thử tự động Backend & API" },
-      { value: "100%", unit: "cục bộ", label: "Xử lý video & webcam riêng tư" },
+
+    // 3. Cách quay
+    filmEyebrow: "CÁCH QUAY ĐỂ CÓ KẾT QUẢ TỐT",
+    filmTitle: "4 nguyên tắc quay đơn giản trước khi tập",
+    filmDesc: "Chất lượng góc quay quyết định trực tiếp độ chính xác của bộ đo 2D. Chỉ cần chuẩn bị đúng 1 lần:",
+    filmingTips: [
+      { num: "01", title: "Góc ngang hông (90°)", desc: "Đặt điện thoại vuông góc bên hông để thấy rõ cả vai, hông, gối và cổ chân." },
+      { num: "02", title: "Cách người 2 – 3 mét", desc: "Lấy trọn từ đỉnh đầu đến hết bàn chân, kể cả lúc bạn ngồi xuống điểm thấp nhất." },
+      { num: "03", title: "Đủ sáng & tránh che khớp", desc: "Tránh ngược sáng cửa sổ; không để bánh tạ hoặc vật cản che mất khớp hông, đầu gối." },
+      { num: "04", title: "Cố định máy, ≥ 30 FPS", desc: "Dựng điện thoại cố định (không cầm rung tay), quay 3–10 rep với nhịp bình thường." },
     ],
-    roadEyebrow: "LỘ TRÌNH PHÁT TRIỂN",
-    roadTitle: "Từ nền tảng lõi v1.0 đến hệ thống toàn diện",
+
+    // 4. Quy trình xử lý video
+    pipeEyebrow: "QUY TRÌNH XỬ LÝ VIDEO",
+    pipeTitle: "Từ video thô đến báo cáo kỹ thuật minh bạch",
+    pipeline: [
+      { step: "01", tag: "POSE ESTIMATION", title: "Trích xuất 33 khớp", desc: "MediaPipe Pose Landmarker Heavy đọc từng khung hình và kiểm tra độ rõ khớp (visibility)." },
+      { step: "02", tag: "SIGNAL & ANGLES", title: "Lọc nhiễu & Tính góc", desc: "Lọc Savitzky-Golay không trễ pha để tính góc gối, độ ngả thân, góc ống chân và vận tốc." },
+      { step: "03", tag: "REP SEGMENTATION", title: "Tách Rep & Kiểm chứng", desc: "Máy trạng thái FSM tách từng nhịp Squat, hỗ trợ chế độ bổ sung 2 bên đã kiểm chứng." },
+      { step: "04", tag: "COACHING & TRACKING", title: "Đối chiếu & Gợi ý AI", desc: "Vẽ khung xương, chụp ảnh bằng chứng điểm đáy, chấm điểm Form và lưu tiến độ cá nhân." },
+    ],
+
+    // 5. Demo mô phỏng
+    demoEyebrow: "DEMO MÔ PHỎNG CÓ GẮN NHÃN",
+    demoTitle: "Xem trước cách hệ thống đọc lỗi và phản hồi",
+    demoDesc: "Khu vực dưới đây dùng dữ liệu mô phỏng minh họa để bạn trải nghiệm ngay giao diện phân tích mà chưa cần tải video.",
+
+    // 6. Độ tin cậy và giới hạn
+    trustEyebrow: "ĐỘ TIN CẬY VÀ GIỚI HẠN",
+    trustTitle: "Trung thực về những gì hệ thống làm tốt — và những gì chưa hứa hẹn",
+    trustDesc: "Minh bạch kỹ thuật giúp bạn dùng số đo đúng mục đích và tránh hiểu nhầm như một công cụ chẩn đoán y khoa.",
+    verifiedTitle: "Đã nghiên cứu & kiểm chứng",
+    verifiedItems: [
+      "Nghiên cứu cải thiện bộ đếm rep trên tập dữ liệu chuẩn REHAB24-6 (195 rep Squat, 9 người, chia tập tách người nghiêm ngặt).",
+      "Chế độ bổ sung hai bên (opt-in) được đánh giá 1 lần trên tập test độc lập với 0 ca đếm nhầm (0 False Positive).",
+      "Tự động phát hiện khung hình thiếu người, khớp rõ thấp hoặc sát mép để gắn cờ thay vì ép kết luận.",
+      "Video phân tích và Gương Webcam (/live) xử lý 100% cục bộ, không đẩy hình ảnh cá nhân lên máy chủ ngoài.",
+    ],
+    limitsTitle: "Giới hạn hiện tại (Chưa cam kết)",
+    limitsItems: [
+      "Chưa chính xác cho mọi góc quay: Các ngưỡng đo góc hiện tối ưu cho góc bên hông (90°); góc chính diện hoặc chéo mạnh có thể làm biến dạng góc 2D.",
+      "Chưa thay thế đánh giá cá nhân hóa tuyệt đối: Tỷ lệ xương đùi/lưng và kiểu Squat (High-bar, Low-bar, Goblet) khác nhau ở mỗi người tập.",
+      "Không phải chẩn đoán y khoa hay cam kết an toàn chấn thương: Điểm Form và gợi ý chỉ mang tính tham khảo kỹ thuật.",
+    ],
+
+    // 7. Roadmap
+    roadEyebrow: "ROADMAP CÁC BÀI TẬP TIẾP THEO",
+    roadTitle: "Mở rộng từ Squat v1.0 sang hệ sinh thái toàn thân",
     roadmap: [
-      {
-        phase: "GIAI ĐOẠN 01 • HIỆN TẠI",
-        status: "active" as const,
-        title: "Lõi sinh cơ học & Squat v1.0",
-        points: [
-          "Hoàn thiện kiến trúc 3 tầng: CV 33 khớp, Kinematics FSM & AI Coach Agent.",
-          "Kiểm chứng trên tập REHAB24-6 với 162/162 kiểm thử tự động đạt chuẩn.",
-          "Ra mắt Studio phân tích, Dashboard cá nhân và Gương Live Webcam.",
-        ],
-      },
-      {
-        phase: "GIAI ĐOẠN 02 • MỞ RỘNG",
-        status: "next" as const,
-        title: "Đa bài tập & Đa góc quay",
-        points: [
-          "Triển khai cấu hình cho Deadlift, Lunge, Push-up và Overhead Press.",
-          "Tự động phân loại bài tập và phát hiện lỗi góc chính diện (Knee Valgus).",
-          "Tích hợp kho tri thức RAG y văn thể thao cho HLV AI.",
-        ],
-      },
-      {
-        phase: "GIAI ĐOẠN 03 • TOÀN DIỆN",
-        status: "future" as const,
-        title: "Mô phỏng 3D & Cá nhân hóa",
-        points: [
-          "Tái dựng khung xương 3D xoay 360° so sánh trực tiếp với form mẫu.",
-          "Lộ trình cải thiện kỹ thuật cá nhân hóa theo lịch sử tập luyện dài hạn.",
-          "Tối ưu thời gian thực trên thiết bị di động tại phòng gym.",
-        ],
-      },
+      { code: "SQUAT", status: "live" as const, badge: "v1.0 • Đang hoạt động", title: "Barbell & Bodyweight Squat", desc: "Studio video, khung xương trực tiếp, HLV AI 3D và Gương Webcam." },
+      { code: "DEADLIFT", status: "planned" as const, badge: "Tiếp theo", title: "Conventional & Romanian Deadlift", desc: "Đo góc bản lề hông (Hip Hinge), trục cột sống và quỹ đạo thanh đòn." },
+      { code: "LUNGE", status: "planned" as const, badge: "Tiếp theo", title: "Lunge & Bulgarian Split Squat", desc: "Đánh giá cân bằng hai chân và độ lệch gối vào trong (Knee Valgus)." },
+      { code: "UPPER", status: "planned" as const, badge: "Mở rộng", title: "Push-up & Overhead Press", desc: "Mở rộng thân trên với cùng lõi MediaPipe 33 khớp và cấu hình luật JSON." },
     ],
-    faqEyebrow: "CÂU HỎI THƯỜNG GẶP",
-    faqTitle: "Minh bạch về công nghệ & giới hạn",
-    finalEyebrow: "SẴN SÀNG BẮT ĐẦU",
-    finalTitle: "Nâng chuẩn kỹ thuật tập luyện bằng dữ liệu thật",
-    finalDesc: "Đăng ký cục bộ trong 20 giây để mở Studio phân tích, HLV AI và Gương Webcam trực tiếp.",
-    finalCta1Guest: "Đăng ký miễn phí",
-    finalCta1User: "Mở Studio",
-    finalCta2Guest: "Đăng nhập",
-    finalCta2User: "Gương Webcam",
-    footerRight: "Hệ thống hỗ trợ tham khảo kỹ thuật tập luyện, không thay thế chẩn đoán y khoa.",
+
+    // 8. Final CTA
+    ctaEyebrow: "BẮT ĐẦU NGAY",
+    ctaTitle: "Phân tích video Squat của bạn ngay hôm nay",
+    ctaDesc: "Tạo tài khoản cục bộ hoặc dùng thử nhanh với tài khoản mẫu để trải nghiệm Studio, HLV AI 3D và Gương Webcam.",
+    ctaBtn1: "Phân tích video Squat",
+    ctaBtn2Guest: "Đăng nhập",
+    ctaBtn2User: "Mở Gương Webcam",
+    footerRight: "Công cụ hỗ trợ tham khảo kỹ thuật tập luyện — không phải chẩn đoán y khoa.",
   },
   en: {
     nav: [
       { id: "hero", label: "Overview" },
-      { id: "pillars", label: "Architecture" },
-      { id: "exercises", label: "Exercises" },
-      { id: "sandbox", label: "Sandbox" },
+      { id: "benefits", label: "What You Get" },
+      { id: "filming", label: "How to Film" },
+      { id: "pipeline", label: "Pipeline" },
+      { id: "demo", label: "Labeled Demo" },
+      { id: "trust", label: "Trust & Limits" },
       { id: "roadmap", label: "Roadmap" },
-      { id: "faq", label: "FAQ" },
     ],
     login: "Sign in / Sign up",
     dashboard: "Dashboard",
-    heroBadge: "AI BIOMECHANICS PLATFORM • MULTI-EXERCISE VISION",
-    heroTitle1: "Analyze Gym Movement with ",
-    heroTitleGrad: "Computer Vision & AI Coach",
+    heroBadge: "AI BIOMECHANICS COACH • SQUAT v1.0",
+    heroTitle1: "AI Biomechanics Coach ",
+    heroTitleGrad: "for Squat",
     heroDesc:
-      "Real-time biomechanics platform built to standardize multi-exercise strength training — launching with validated Squat v1.0 and scaling to Deadlift, Lunge, and Push-up.",
-    ctaPrimaryGuest: "Try it now",
-    ctaPrimaryUser: "Open Dashboard",
-    ctaSecondary: "Interactive Demo ↓",
-    trust: ["✓ 33 2D/3D Keypoints", "✓ Live Webcam Mirror", "✓ JSON-Grounded AI Coach"],
-    hint3d: "Hover to tilt 3D rig • Click to trigger scan pulse",
-    pillarsEyebrow: "3-LAYER ARCHITECTURE",
-    pillarsTitle: "One biomechanics engine built for every lift",
-    pillarsDesc: "Decoupled pose estimation, JSON-configurable kinematic rules, and grounded AI coaching for rapid expansion.",
-    pillars: [
+      "Upload a side-view Squat video for automatic rep counting, knee depth and trunk lean measurements, live skeleton overlay, and clear AI Coach summaries — with transparent confidence checks.",
+    ctaPrimaryGuest: "Analyze Squat Video",
+    ctaPrimaryUser: "Open Workspace",
+    ctaSecondary: "Labeled Demo ↓",
+    trustPills: ["✓ Rep Count & Joint Angles", "✓ Live Skeleton Overlay", "✓ 100% Local Processing"],
+    hint3d: "Hover to tilt 3D rig • Click to scan",
+
+    benEyebrow: "WHAT YOU GET",
+    benTitle: "4 clear outputs from every Squat video",
+    benDesc: "Designed for everyday lifters — every metric is visualized so you understand your set in 5 seconds.",
+    benefits: [
       {
-        num: "01",
-        tag: "COMPUTER VISION",
-        badge: "MediaPipe 33 Joints",
-        title: "Precision Skeleton & Live Overlay",
-        desc: "Extracts 33 2D/3D landmarks per frame, filters visibility noise, and draws color-coded live skeletons over video.",
+        code: "REP COUNT",
+        title: "Automatic Rep Counting",
+        metric: "Descent · Bottom · Ascent",
+        desc: "Detects each complete repetition, measures phase durations, and marks exact bottom frames on the timeline.",
         accent: "accent-lime",
       },
       {
-        num: "02",
-        tag: "BIOMECHANICS ENGINE",
-        badge: "Multi-Exercise Config",
-        title: "Joint Angles & Rep Segmentation",
-        desc: "Zero-phase Savitzky-Golay smoothing, automatic phase detection, angular velocity, smoothness, and fatigue tracking.",
+        code: "KNEE ANGLE",
+        title: "Bottom Knee Angle",
+        metric: "Reference ≤ 100°",
+        desc: "Measures minimum knee flexion at the bottom of each rep to track squat depth consistently.",
         accent: "accent-emerald",
       },
       {
-        num: "03",
-        tag: "AI COACH AGENT",
-        badge: "Gemini / OpenAI",
-        title: "1-on-1 Grounded Form Coaching",
-        desc: "Translates kinematic JSON into plain 5-second feedback, tracks longitudinal progress, and powers Live Webcam mode.",
+        code: "TRUNK LEAN",
+        title: "Forward Trunk Lean",
+        metric: "Reference ≤ 45°",
+        desc: "Tracks torso inclination from vertical, trunk–shin alignment, and end-of-set fatigue drift.",
         accent: "accent-cyan",
       },
-    ],
-    exEyebrow: "EXERCISE LIBRARY",
-    exTitle: "Starting with Squat v1.0, scaling to full-body strength",
-    exDesc: "Every exercise follows a rigorous validation pipeline and plugs directly into the unified Studio & Dashboard.",
-    exMetricLabel: "Key Metrics:",
-    exCta: "Analyze Squat Now →",
-    exercises: [
       {
-        code: "SQUAT",
-        name: "Barbell & Bodyweight Squat",
-        status: "live" as const,
-        badge: "v1.0 • Live",
-        metrics: "Knee Depth · Trunk Lean · Trunk–Shin · Tempo",
-        desc: "Full Analysis Studio, Live Webcam Mirror, and quantitative validation on the REHAB24-6 benchmark.",
-      },
-      {
-        code: "DEADLIFT",
-        name: "Conventional & Romanian Deadlift",
-        status: "planned" as const,
-        badge: "v2.0 • Expanding",
-        metrics: "Hip Hinge · Spine Neutrality · Bar Path",
-        desc: "Early detection of lumbar rounding, premature hip rise, and center-of-mass drift under load.",
-      },
-      {
-        code: "LUNGE",
-        name: "Lunge & Bulgarian Split Squat",
-        status: "planned" as const,
-        badge: "v2.0 • Expanding",
-        metrics: "Left–Right Symmetry · Knee Valgus",
-        desc: "Multi-angle front and diagonal tracking for unilateral lower-body stability.",
-      },
-      {
-        code: "UPPER",
-        name: "Push-up & Overhead Press",
-        status: "planned" as const,
-        badge: "v2.0 • Expanding",
-        metrics: "Elbow Path · Core Sag · Vertical Press",
-        desc: "Completing a full-body strength suite powered by the same 33-joint Pose core and AI Coach.",
+        code: "OVERLAY & AI",
+        title: "Live Overlay & 3D AI Coach",
+        metric: "Live Canvas + 1-on-1 Chat",
+        desc: "Color-coded skeleton overlay on video, bottom-frame snapshots, and JSON-grounded 3D AI Coach chat.",
+        accent: "accent-lime",
       },
     ],
-    sandboxEyebrow: "INTERACTIVE SANDBOX",
-    sandboxTitle: "See how AI detects form cues in 5 seconds",
-    sandboxDesc: "Switch between 3 realistic scenarios to watch the skeleton, Form Score ring, and AI Coach respond live.",
-    metrics: [
-      { value: "33", unit: "2D/3D joints", label: "Shared MediaPipe Heavy Pose core" },
-      { value: "195", unit: "reps", label: "Benchmarked on REHAB24-6 dataset" },
-      { value: "162/162", unit: "tests PASS", label: "Automated Backend & API test suite" },
-      { value: "100%", unit: "local", label: "Private local video & webcam processing" },
+
+    filmEyebrow: "HOW TO FILM FOR BEST RESULTS",
+    filmTitle: "4 simple filming rules before you lift",
+    filmDesc: "Camera setup directly drives 2D angle accuracy. Set up once and get reliable tracking every session:",
+    filmingTips: [
+      { num: "01", title: "Side-on angle (90°)", desc: "Place your camera perpendicular to your side so shoulder, hip, knee, and ankle stay clear." },
+      { num: "02", title: "2 – 3 meters away", desc: "Keep your full body from head to feet inside the frame, even at the lowest bottom point." },
+      { num: "03", title: "Good lighting, no occlusion", desc: "Avoid strong backlight and keep plates or racks from blocking your hip and knee joints." },
+      { num: "04", title: "Steady mount, ≥ 30 FPS", desc: "Prop the phone steadily and record 3–10 reps at your normal training cadence." },
     ],
-    roadEyebrow: "PRODUCT ROADMAP",
-    roadTitle: "From v1.0 core engine to full multi-exercise platform",
+
+    pipeEyebrow: "VIDEO PROCESSING PIPELINE",
+    pipeTitle: "From raw footage to evidence-backed coaching",
+    pipeline: [
+      { step: "01", tag: "POSE ESTIMATION", title: "33-Joint Extraction", desc: "MediaPipe Pose Landmarker Heavy extracts per-frame landmarks and audits joint visibility." },
+      { step: "02", tag: "SIGNAL & ANGLES", title: "Smoothing & Kinematics", desc: "Zero-phase Savitzky-Golay filter computes knee, trunk, shin angles, and angular velocity." },
+      { step: "03", tag: "REP SEGMENTATION", title: "FSM Rep Detection", desc: "State-machine phase segmentation with validated opt-in bilateral supplement mode." },
+      { step: "04", tag: "COACHING & TRACKING", title: "Insights & Progress", desc: "Renders live overlay, bottom snapshots, Form Score ring, and saves longitudinal history." },
+    ],
+
+    demoEyebrow: "LABELED INTERACTIVE DEMO",
+    demoTitle: "Preview how the system flags cues and explains them",
+    demoDesc: "Uses clearly labeled simulated data so you can explore the analysis experience before uploading a video.",
+
+    trustEyebrow: "RELIABILITY & LIMITATIONS",
+    trustTitle: "Honest about what is verified — and what we do not promise",
+    trustDesc: "Clear technical boundaries make the feedback genuinely useful and prevent misinterpretation as medical advice.",
+    verifiedTitle: "Researched & Verified",
+    verifiedItems: [
+      "Rep-counting improvements researched on REHAB24-6 (195 Squat reps, 9 subjects, strict subject-disjoint splits).",
+      "Opt-in bilateral supplement evaluated once on a held-out test subject with 0 false positives.",
+      "Automatically flags missing frames, low visibility, or out-of-frame joints instead of forcing conclusions.",
+      "All Studio videos and Live Webcam (/live) sessions run 100% locally for privacy.",
+    ],
+    limitsTitle: "Current Limitations",
+    limitsItems: [
+      "Not guaranteed for every camera angle: 2D angle thresholds are designed for side-90° views; front or oblique views distort 2D measurements.",
+      "Individual anatomy varies: Femur-to-torso proportions and squat styles (High-bar, Low-bar, Goblet) shift ideal joint angles.",
+      "Not medical diagnosis or injury-safety guarantee: Scores and cues are experimental technique references only.",
+    ],
+
+    roadEyebrow: "NEXT EXERCISES ROADMAP",
+    roadTitle: "Expanding from Squat v1.0 to full-body strength",
     roadmap: [
-      {
-        phase: "PHASE 01 • LIVE",
-        status: "active" as const,
-        title: "Biomechanics Core & Squat v1.0",
-        points: [
-          "3-layer architecture: 33-joint CV, Kinematics FSM & Grounded AI Coach.",
-          "Validated on REHAB24-6 with 162/162 passing automated tests.",
-          "Launched Analysis Studio, Progress Dashboard, and Live Webcam Mirror.",
-        ],
-      },
-      {
-        phase: "PHASE 02 • EXPANSION",
-        status: "next" as const,
-        title: "Multi-Exercise & Multi-Angle",
-        points: [
-          "Config packs for Deadlift, Lunge, Push-up, and Overhead Press.",
-          "Automatic exercise classification and front-view Knee Valgus tracking.",
-          "Sports-science RAG knowledge base for deeper AI Coach answers.",
-        ],
-      },
-      {
-        phase: "PHASE 03 • FULL PLATFORM",
-        status: "future" as const,
-        title: "3D Interactive Twin & Personalization",
-        points: [
-          "360° 3D skeleton replay side-by-side against reference form.",
-          "Personalized progression plans from longitudinal session history.",
-          "Mobile-optimized real-time inference for everyday gym sessions.",
-        ],
-      },
+      { code: "SQUAT", status: "live" as const, badge: "v1.0 • Live", title: "Barbell & Bodyweight Squat", desc: "Full Video Studio, live overlay, 3D AI Coach, and Webcam Mirror." },
+      { code: "DEADLIFT", status: "planned" as const, badge: "Next", title: "Conventional & Romanian Deadlift", desc: "Hip-hinge angle, neutral spine tracking, and vertical bar path." },
+      { code: "LUNGE", status: "planned" as const, badge: "Next", title: "Lunge & Bulgarian Split Squat", desc: "Left–right symmetry and front-view knee valgus monitoring." },
+      { code: "UPPER", status: "planned" as const, badge: "Planned", title: "Push-up & Overhead Press", desc: "Upper-body expansion sharing the same 33-joint core and JSON rule engine." },
     ],
-    faqEyebrow: "FREQUENTLY ASKED QUESTIONS",
-    faqTitle: "Transparent technology & scope",
-    finalEyebrow: "READY TO START",
-    finalTitle: "Elevate your lifting form with real kinematic data",
-    finalDesc: "Create a local account in 20 seconds to unlock Analysis Studio, AI Coach, and Live Webcam Mirror.",
-    finalCta1Guest: "Create free account",
-    finalCta1User: "Open Studio",
-    finalCta2Guest: "Sign in",
-    finalCta2User: "Live Mirror",
-    footerRight: "Experimental technique reference tool — not a substitute for medical diagnosis.",
+
+    ctaEyebrow: "GET STARTED",
+    ctaTitle: "Analyze your Squat video today",
+    ctaDesc: "Create a local account or sign in with a demo account to try Studio, 3D AI Coach, and Live Webcam Mirror.",
+    ctaBtn1: "Analyze Squat Video",
+    ctaBtn2Guest: "Sign in",
+    ctaBtn2User: "Live Webcam",
+    footerRight: "Experimental technique reference tool — not a medical diagnosis.",
   },
 };
 
@@ -310,8 +258,32 @@ export default function LandingPage() {
   const [activeSec, setActiveSec] = useState("hero");
   const [scrollPct, setScrollPct] = useState(0);
   const navRef = useRef<HTMLElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const [pill, setPill] = useState({ left: 0, width: 0, ready: false });
+
+  // Zero-rerender 60fps cursor spotlight via CSS variables
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    if (window.matchMedia("(pointer: coarse)").matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    const onMove = (e: MouseEvent) => {
+      el.style.setProperty("--mx", `${e.clientX}px`);
+      el.style.setProperty("--my", `${e.clientY}px`);
+      el.style.setProperty("--spot-op", "1");
+    };
+    const onLeave = () => {
+      el.style.setProperty("--spot-op", "0");
+    };
+    window.addEventListener("mousemove", onMove, { passive: true });
+    window.addEventListener("mouseleave", onLeave);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseleave", onLeave);
+    };
+  }, []);
 
   const t = COPY[lang];
 
@@ -346,24 +318,37 @@ export default function LandingPage() {
   }
 
   useEffect(() => {
+    const navIds = t.nav.map((item) => item.id);
     const onScroll = () => {
+      const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
       const docH = document.documentElement.scrollHeight - window.innerHeight;
-      setScrollPct(docH > 0 ? Math.min(100, Math.max(0, (window.scrollY / docH) * 100)) : 0);
+      setScrollPct(docH > 0 ? Math.min(100, Math.max(0, (scrollY / docH) * 100)) : 0);
 
-      const offset = 150;
-      let current = "hero";
-      for (const item of COPY.vi.nav) {
-        const el = document.getElementById(item.id);
-        if (el && el.getBoundingClientRect().top <= offset) {
-          current = item.id;
+      // If near the bottom of the page, highlight the final nav section
+      if (docH > 0 && scrollY >= docH - 48) {
+        setActiveSec(navIds[navIds.length - 1]);
+        return;
+      }
+
+      // Trigger when a section crosses the upper-third of the viewport (feel natural)
+      const triggerY = Math.max(160, Math.round(window.innerHeight * 0.35));
+      let current = navIds[0];
+      for (const id of navIds) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= triggerY) {
+          current = id;
         }
       }
       setActiveSec(current);
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [t.nav]);
 
   useEffect(() => {
     const updatePill = () => {
@@ -378,9 +363,15 @@ export default function LandingPage() {
         ready: true,
       });
     };
-    updatePill();
+    const raf = requestAnimationFrame(updatePill);
     window.addEventListener("resize", updatePill);
-    return () => window.removeEventListener("resize", updatePill);
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      document.fonts.ready.then(updatePill).catch(() => {});
+    }
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", updatePill);
+    };
   }, [activeSec, lang]);
 
   function scrollToSection(e: React.MouseEvent, id: string) {
@@ -392,15 +383,18 @@ export default function LandingPage() {
     window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   }
 
-  return (
-    <div className={`lp-dark-root ${theme === "light" ? "lp-light" : ""}`}>
-      <SpatialConstellationCanvas />
+  const primaryDest = user ? (user.role === "admin" ? "/admin" : "/studio") : "/register";
 
+  return (
+    <div ref={rootRef} className={`lp-dark-root ${theme === "light" ? "lp-light" : ""}`}>
+      <SpatialConstellationCanvas />
+      <div className="lp-cyber-grid" aria-hidden="true" />
+      <div className="lp-cursor-spotlight" aria-hidden="true" />
       <div className="lp-ambient-top" aria-hidden="true" />
       <div className="lp-ambient-left" aria-hidden="true" />
       <div className="lp-ambient-right" aria-hidden="true" />
 
-      {/* Sticky Glass Navbar: Brand | Centered Sliding Nav | Lang + Theme + Sign In */}
+      {/* Sticky Glass Navbar */}
       <header className="lp-nav">
         <div className="lp-nav-inner">
           <Link href="/" className="brand brand-link lp-brand-nowrap">
@@ -470,8 +464,8 @@ export default function LandingPage() {
 
             <span className="lp-nav-sep" aria-hidden="true" />
 
-            <Link href={user ? "/dashboard" : "/login"} className="lp-nav-cta-pro">
-              <span>{user ? t.dashboard : t.login}</span>
+            <Link href={user ? (user.role === "admin" ? "/admin" : "/dashboard") : "/login"} className="lp-nav-cta-pro">
+              <span>{user ? (user.role === "admin" ? "Admin" : t.dashboard) : t.login}</span>
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="M3.5 8h9m0 0-3.5-3.5M12.5 8 9 11.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
@@ -481,13 +475,13 @@ export default function LandingPage() {
         <div className="lp-scroll-progress" style={{ width: `${scrollPct}%` }} aria-hidden="true" />
       </header>
 
-      {/* Floating Right-Edge Vertical Section Slider */}
+      {/* Floating Right-Edge Section Slider */}
       <aside className="lp-side-rail" aria-label="Thanh trượt mục lục">
         <div className="lp-side-rail-track">
           <div
             className="lp-side-rail-thumb"
             style={{
-              transform: `translateY(${t.nav.findIndex((i) => i.id === activeSec) * 34}px)`,
+              transform: `translateY(${Math.max(0, t.nav.findIndex((i) => i.id === activeSec)) * 34}px)`,
             }}
           />
           {t.nav.map((item) => (
@@ -506,16 +500,11 @@ export default function LandingPage() {
       </aside>
 
       <main className="lp-main">
-        {/* HERO SECTION */}
+        {/* 1. HERO: AI Biomechanics Coach for Squat */}
         <section id="hero" className="lp-hero">
           <div className="lp-container lp-hero-grid">
             <div className="lp-hero-copy">
-              <div className="lp-badge-top">
-                <i />
-                <span>{t.heroBadge}</span>
-              </div>
-
-              <h1>
+              <h1 style={{ marginTop: 0 }}>
                 {t.heroTitle1}
                 <span className="lp-gradient-text">{t.heroTitleGrad}</span>
               </h1>
@@ -523,17 +512,17 @@ export default function LandingPage() {
               <p className="lp-hero-desc">{t.heroDesc}</p>
 
               <div className="lp-cta-group">
-                <Link href={user ? "/dashboard" : "/register"} className="lp-btn-primary-glow">
+                <Link href={primaryDest} className="lp-btn-primary-glow">
                   <span>{user ? t.ctaPrimaryUser : t.ctaPrimaryGuest}</span>
                   <b>→</b>
                 </Link>
-                <a href="#sandbox" className="lp-btn-outline-dark" onClick={(e) => scrollToSection(e, "sandbox")}>
+                <a href="#demo" className="lp-btn-outline-dark" onClick={(e) => scrollToSection(e, "demo")}>
                   {t.ctaSecondary}
                 </a>
               </div>
 
               <div className="lp-hero-trust">
-                {t.trust.map((item) => (
+                {t.trustPills.map((item) => (
                   <span key={item}>{item}</span>
                 ))}
               </div>
@@ -546,29 +535,28 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* 3 PILLARS */}
-        <section id="pillars" className="lp-section">
+        {/* 2. BẠN NHẬN ĐƯỢC GÌ? [Rep count] [Knee angle] [Trunk lean] [Overlay] */}
+        <section id="benefits" className="lp-section">
           <div className="lp-container">
             <ScrollReveal>
               <div className="lp-sec-head center">
-                <span className="lp-eyebrow">{t.pillarsEyebrow}</span>
-                <h2>{t.pillarsTitle}</h2>
-                <p>{t.pillarsDesc}</p>
+                <span className="lp-eyebrow">{t.benEyebrow}</span>
+                <h2>{t.benTitle}</h2>
+                <p>{t.benDesc}</p>
               </div>
             </ScrollReveal>
 
-            <div className="lp-pillars-grid">
-              {t.pillars.map((p, idx) => (
-                <ScrollReveal key={p.num} delay={idx * 90}>
-                  <TiltCard3D className={`lp-pillar-card ${p.accent}`}>
+            <div className="lp-benefits-grid">
+              {t.benefits.map((b, idx) => (
+                <ScrollReveal key={b.code} delay={idx * 75}>
+                  <TiltCard3D className={`lp-pillar-card ${b.accent}`}>
                     <div className="lp-pillar-top-bar" />
-                    <div className="lp-pillar-watermark">{p.num}</div>
                     <div className="lp-pillar-meta">
-                      <span className="lp-pillar-tag">{p.tag}</span>
-                      <span className="lp-pillar-badge">{p.badge}</span>
+                      <span className="lp-pillar-tag">{b.code}</span>
+                      <span className="lp-pillar-badge">{b.metric}</span>
                     </div>
-                    <h3>{p.title}</h3>
-                    <p>{p.desc}</p>
+                    <h3>{b.title}</h3>
+                    <p>{b.desc}</p>
                   </TiltCard3D>
                 </ScrollReveal>
               ))}
@@ -576,36 +564,24 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* EXERCISE LIBRARY */}
-        <section id="exercises" className="lp-section">
+        {/* 3. CÁCH QUAY ĐỂ CÓ KẾT QUẢ TỐT */}
+        <section id="filming" className="lp-section">
           <div className="lp-container">
             <ScrollReveal>
               <div className="lp-sec-head center">
-                <span className="lp-eyebrow">{t.exEyebrow}</span>
-                <h2>{t.exTitle}</h2>
-                <p>{t.exDesc}</p>
+                <span className="lp-eyebrow">{t.filmEyebrow}</span>
+                <h2>{t.filmTitle}</h2>
+                <p>{t.filmDesc}</p>
               </div>
             </ScrollReveal>
 
-            <div className="lp-exercise-grid">
-              {t.exercises.map((ex, idx) => (
-                <ScrollReveal key={ex.code} delay={idx * 80}>
-                  <div className={`lp-ex-card ${ex.status}`}>
-                    <div className="lp-ex-top">
-                      <span className="lp-ex-code">{ex.code}</span>
-                      <span className={`lp-ex-badge ${ex.status}`}>{ex.badge}</span>
-                    </div>
-                    <h3>{ex.name}</h3>
-                    <p className="lp-ex-desc">{ex.desc}</p>
-                    <div className="lp-ex-metrics">
-                      <span>{t.exMetricLabel}</span>
-                      <b>{ex.metrics}</b>
-                    </div>
-                    {ex.status === "live" && (
-                      <Link href={user ? "/studio" : "/register"} className="lp-ex-cta">
-                        {t.exCta}
-                      </Link>
-                    )}
+            <div className="lp-flow-grid">
+              {t.filmingTips.map((tip, idx) => (
+                <ScrollReveal key={tip.num} delay={idx * 75}>
+                  <div className="lp-flow-card">
+                    <div className="lp-flow-num">{tip.num}</div>
+                    <h3>{tip.title}</h3>
+                    <p>{tip.desc}</p>
                   </div>
                 </ScrollReveal>
               ))}
@@ -613,14 +589,41 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* INTERACTIVE LIVE SANDBOX */}
-        <section id="sandbox" className="lp-section">
+        {/* 4. QUY TRÌNH XỬ LÝ VIDEO */}
+        <section id="pipeline" className="lp-section">
           <div className="lp-container">
             <ScrollReveal>
               <div className="lp-sec-head center">
-                <span className="lp-eyebrow">{t.sandboxEyebrow}</span>
-                <h2>{t.sandboxTitle}</h2>
-                <p>{t.sandboxDesc}</p>
+                <span className="lp-eyebrow">{t.pipeEyebrow}</span>
+                <h2>{t.pipeTitle}</h2>
+              </div>
+            </ScrollReveal>
+
+            <div className="lp-pipe-grid">
+              {t.pipeline.map((p, idx) => (
+                <ScrollReveal key={p.step} delay={idx * 80}>
+                  <div className="lp-pipe-card">
+                    <div className="lp-pipe-top">
+                      <span className="lp-pipe-step">{p.step}</span>
+                      <span className="lp-pipe-tag">{p.tag}</span>
+                    </div>
+                    <h3>{p.title}</h3>
+                    <p>{p.desc}</p>
+                  </div>
+                </ScrollReveal>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 5. DEMO MÔ PHỎNG CÓ GẮN NHÃN */}
+        <section id="demo" className="lp-section">
+          <div className="lp-container">
+            <ScrollReveal>
+              <div className="lp-sec-head center">
+                <span className="lp-eyebrow">{t.demoEyebrow}</span>
+                <h2>{t.demoTitle}</h2>
+                <p>{t.demoDesc}</p>
               </div>
             </ScrollReveal>
 
@@ -630,26 +633,50 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* METRICS BAND */}
-        <section className="lp-section lp-section-tight">
+        {/* 6. ĐỘ TIN CẬY VÀ GIỚI HẠN (HONEST SCIENTIFIC TRANSPARENCY) */}
+        <section id="trust" className="lp-section">
           <div className="lp-container">
             <ScrollReveal>
-              <div className="lp-metrics-band">
-                {t.metrics.map((m) => (
-                  <div key={m.label} className="lp-metric-cell">
-                    <div className="lp-metric-val">
-                      <strong>{m.value}</strong>
-                      <span>{m.unit}</span>
-                    </div>
-                    <p>{m.label}</p>
-                  </div>
-                ))}
+              <div className="lp-sec-head center">
+                <span className="lp-eyebrow">{t.trustEyebrow}</span>
+                <h2>{t.trustTitle}</h2>
+                <p>{t.trustDesc}</p>
               </div>
             </ScrollReveal>
+
+            <div className="lp-trust-grid">
+              <ScrollReveal delay={60}>
+                <div className="lp-trust-card verified">
+                  <div className="lp-trust-head">
+                    <span className="lp-trust-dot ok" />
+                    <h3>{t.verifiedTitle}</h3>
+                  </div>
+                  <ul>
+                    {t.verifiedItems.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              </ScrollReveal>
+
+              <ScrollReveal delay={140}>
+                <div className="lp-trust-card limits">
+                  <div className="lp-trust-head">
+                    <span className="lp-trust-dot warn" />
+                    <h3>{t.limitsTitle}</h3>
+                  </div>
+                  <ul>
+                    {t.limitsItems.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              </ScrollReveal>
+            </div>
           </div>
         </section>
 
-        {/* ROADMAP */}
+        {/* 7. ROADMAP CÁC BÀI TẬP TIẾP THEO */}
         <section id="roadmap" className="lp-section">
           <div className="lp-container">
             <ScrollReveal>
@@ -659,17 +686,16 @@ export default function LandingPage() {
               </div>
             </ScrollReveal>
 
-            <div className="lp-roadmap-grid">
-              {t.roadmap.map((r, idx) => (
-                <ScrollReveal key={r.phase} delay={idx * 90}>
-                  <div className={`lp-roadmap-card ${r.status}`}>
-                    <span className="lp-roadmap-phase">{r.phase}</span>
-                    <h3>{r.title}</h3>
-                    <ul>
-                      {r.points.map((pt) => (
-                        <li key={pt}>{pt}</li>
-                      ))}
-                    </ul>
+            <div className="lp-exercise-grid">
+              {t.roadmap.map((ex, idx) => (
+                <ScrollReveal key={ex.code} delay={idx * 75}>
+                  <div className={`lp-ex-card ${ex.status}`}>
+                    <div className="lp-ex-top">
+                      <span className="lp-ex-code">{ex.code}</span>
+                      <span className={`lp-ex-badge ${ex.status}`}>{ex.badge}</span>
+                    </div>
+                    <h3>{ex.title}</h3>
+                    <p className="lp-ex-desc">{ex.desc}</p>
                   </div>
                 </ScrollReveal>
               ))}
@@ -677,38 +703,23 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* FAQ */}
-        <section id="faq" className="lp-section">
-          <div className="lp-container lp-faq-container">
-            <ScrollReveal>
-              <div className="lp-sec-head center">
-                <span className="lp-eyebrow">{t.faqEyebrow}</span>
-                <h2>{t.faqTitle}</h2>
-              </div>
-            </ScrollReveal>
-            <ScrollReveal delay={80}>
-              <FaqAccordion />
-            </ScrollReveal>
-          </div>
-        </section>
-
-        {/* FINAL CTA */}
+        {/* 8. CTA: PHÂN TÍCH VIDEO SQUAT */}
         <section className="lp-section lp-cta-section">
           <div className="lp-container">
             <ScrollReveal>
               <div className="lp-final-cta">
                 <div>
-                  <span className="lp-eyebrow">{t.finalEyebrow}</span>
-                  <h2>{t.finalTitle}</h2>
-                  <p>{t.finalDesc}</p>
+                  <span className="lp-eyebrow">{t.ctaEyebrow}</span>
+                  <h2>{t.ctaTitle}</h2>
+                  <p>{t.ctaDesc}</p>
                 </div>
                 <div className="lp-cta-group" style={{ marginTop: 0 }}>
-                  <Link href={user ? "/studio" : "/register"} className="lp-btn-primary-glow">
-                    <span>{user ? t.finalCta1User : t.finalCta1Guest}</span>
+                  <Link href={primaryDest} className="lp-btn-primary-glow">
+                    <span>{t.ctaBtn1}</span>
                     <b>→</b>
                   </Link>
                   <Link href={user ? "/live" : "/login"} className="lp-btn-outline-dark">
-                    {user ? t.finalCta2User : t.finalCta2Guest}
+                    {user ? t.ctaBtn2User : t.ctaBtn2Guest}
                   </Link>
                 </div>
               </div>

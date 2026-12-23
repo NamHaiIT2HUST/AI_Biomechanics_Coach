@@ -109,23 +109,26 @@ export function LandingSandboxDemo() {
 
   return (
     <div className="sandbox-shell">
-      <div className="sandbox-tabs" role="tablist" aria-label="Kịch bản Squat mô phỏng">
-        {(Object.keys(SCENARIOS) as ScenarioKey[]).map((key) => {
-          const item = SCENARIOS[key];
-          return (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={activeKey === key}
-              className={`sandbox-tab ${activeKey === key ? "active" : ""}`}
-              onClick={() => setActiveKey(key)}
-            >
-              <i className={`sb-dot ${item.tone}`} />
-              {item.tab}
-            </button>
-          );
-        })}
+      <div className="sandbox-top-bar">
+        <div className="sandbox-tabs" role="tablist" aria-label="Kịch bản Squat mô phỏng">
+          {(Object.keys(SCENARIOS) as ScenarioKey[]).map((key) => {
+            const item = SCENARIOS[key];
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={activeKey === key}
+                className={`sandbox-tab ${activeKey === key ? "active" : ""}`}
+                onClick={() => setActiveKey(key)}
+              >
+                <i className={`sb-dot ${item.tone}`} />
+                {item.tab}
+              </button>
+            );
+          })}
+        </div>
+        <span className="sandbox-sim-badge">DỮ LIỆU MÔ PHỎNG MINH HỌA</span>
       </div>
 
       <div className="sandbox-grid">
