@@ -1505,3 +1505,60 @@ html{scroll-behavior:smooth}
   }
   *{transition-duration:.01ms !important}
 }
+
+/* ── Dark-Mode Processing Panel & Hover Contrast Fixes ── */
+.app-shell-v2 .processing-hero{
+  background:linear-gradient(135deg,rgba(216,243,112,.09) 0%,rgba(52,211,153,.07) 100%);
+  border:1px solid rgba(216,243,112,.26);
+}
+.app-shell-v2 .processing-hero strong{color:var(--app-ink)}
+.app-shell-v2 .processing-hero p{color:var(--app-muted)}
+.app-shell-v2 .spinner-ring{border-color:rgba(216,243,112,.2);border-top-color:var(--app-accent)}
+.app-shell-v2 .elapsed-pill{background:var(--app-surface);border-color:rgba(216,243,112,.3);color:var(--app-accent)}
+.app-shell-v2 .stage-item{background:var(--app-surface-2);border-color:var(--app-border);color:var(--app-muted)}
+.app-shell-v2 .stage-item.active{background:rgba(216,243,112,.12);border-color:rgba(216,243,112,.38);color:var(--app-ink)}
+.app-shell-v2 .stage-item.done{background:rgba(52,211,153,.09);border-color:rgba(52,211,153,.28);color:#6ee7b7}
+.app-shell-v2 .stage-dot{background:rgba(148,179,165,.35)}
+.app-shell-v2 .stage-item.active .stage-dot{background:var(--app-accent)}
+.app-shell-v2 .stage-item.done .stage-dot{background:#34d399}
+.app-shell-v2 .skeleton-shimmer{
+  background:linear-gradient(90deg,rgba(255,255,255,.04) 25%,rgba(216,243,112,.09) 50%,rgba(255,255,255,.04) 75%);
+  background-size:200% 100%;
+  border:1px solid var(--app-border);
+}
+
+.app-shell-v2.app-light .processing-hero{background:linear-gradient(135deg,#f3f8f0 0%,#e7f2e3 100%);border-color:#cde0c8}
+.app-shell-v2.app-light .spinner-ring{border-color:#cfe2ca;border-top-color:#1e503a}
+.app-shell-v2.app-light .elapsed-pill{background:#fff;border-color:#cde0c9;color:#1e503a}
+.app-shell-v2.app-light .stage-item{background:#f7faf5;border-color:#e2ece0;color:#667a6e}
+.app-shell-v2.app-light .stage-item.active{background:#eaf6e4;border-color:#a8d0a2;color:#163d2b}
+.app-shell-v2.app-light .stage-item.done{background:#f2faf0;border-color:#cbe3c6;color:#276342}
+.app-shell-v2.app-light .skeleton-shimmer{
+  background:linear-gradient(90deg,#edf3eb 25%,#e1ece0 50%,#edf3eb 75%);
+  background-size:200% 100%;
+}
+
+/* Fix all light-mode white hover backgrounds that clashed with white text in Dark Mode */
+.app-shell-v2 .dropzone:hover:not(.disabled){background:rgba(216,243,112,.06);border-color:rgba(216,243,112,.45)}
+.app-shell-v2 .top-btn:hover:not(:disabled){background:rgba(216,243,112,.12);border-color:rgba(216,243,112,.4);color:var(--app-ink)}
+.app-shell-v2 .top-btn.danger:hover:not(:disabled){background:rgba(239,68,68,.18);border-color:rgba(248,113,113,.5);color:#fecaca}
+.app-shell-v2 .pb-btn:hover:not(:disabled){background:rgba(216,243,112,.12);border-color:rgba(216,243,112,.4);color:var(--app-ink)}
+.app-shell-v2 .pb-btn.primary-sm:hover:not(:disabled){background:#e4fb8c;border-color:#e4fb8c;color:#081c14}
+.app-shell-v2 .rep-tab:hover{background:rgba(216,243,112,.12);border-color:rgba(216,243,112,.4);color:var(--app-ink)}
+.app-shell-v2 .rep-tab.active:hover{background:var(--app-accent);border-color:var(--app-accent);color:var(--app-accent-ink)}
+.app-shell-v2 .coach-quick-btn:hover:not(:disabled){background:rgba(216,243,112,.12);border-color:rgba(216,243,112,.42);color:var(--app-ink)}
+.app-shell-v2 .primary:hover:not(:disabled){background:#e4fb8c;color:#081c14}
+.app-shell-v2 select:hover:not(:disabled){border-color:rgba(216,243,112,.4)}
+.app-shell-v2 .app-btn-ghost:hover:not(:disabled){background:rgba(216,243,112,.1);border-color:rgba(216,243,112,.4);color:var(--app-ink)}
+
+/* Keep Light Mode hover states crisp & high-contrast too */
+.app-shell-v2.app-light .dropzone:hover:not(.disabled){background:#eef6ea;border-color:#2c694c}
+.app-shell-v2.app-light .top-btn:hover:not(:disabled){background:#eaf4e6;border-color:#2c694c;color:#10291f}
+.app-shell-v2.app-light .top-btn.danger:hover:not(:disabled){background:#fee2e2;border-color:#f87171;color:#991b1b}
+.app-shell-v2.app-light .pb-btn:hover:not(:disabled){background:#eaf4e6;border-color:#2c694c;color:#10291f}
+.app-shell-v2.app-light .pb-btn.primary-sm:hover:not(:disabled){background:#1c533c;border-color:#1c533c;color:#fff}
+.app-shell-v2.app-light .rep-tab:hover{background:#eaf4e6;border-color:#2c694c;color:#10291f}
+.app-shell-v2.app-light .rep-tab.active:hover{background:#174731;border-color:#174731;color:#fff}
+.app-shell-v2.app-light .coach-quick-btn:hover:not(:disabled){background:#eaf4e6;border-color:#2c694c;color:#10291f}
+.app-shell-v2.app-light .primary:hover:not(:disabled){background:#1e563d;color:#fff}
+.app-shell-v2.app-light .app-btn-ghost:hover:not(:disabled){background:#eaf4e6;border-color:#2c694c;color:#10291f}
