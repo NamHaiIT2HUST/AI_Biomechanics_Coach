@@ -136,14 +136,14 @@ export function KinematicsChart({
         {/* Horizontal grid & Y axis labels */}
         {yTicks.map(tick => (
           <g key={tick}>
-            <line x1={PAD.left} y1={yOf(tick)} x2={W - PAD.right} y2={yOf(tick)} stroke="#e4ece2" strokeDasharray={tick === 0 ? undefined : "3 4"} />
-            <text x={PAD.left - 8} y={yOf(tick) + 4} textAnchor="end" fontSize="10" fill="#73877a">{tick}°</text>
+            <line x1={PAD.left} y1={yOf(tick)} x2={W - PAD.right} y2={yOf(tick)} stroke="var(--chart-grid, #e4ece2)" strokeDasharray={tick === 0 ? undefined : "3 4"} />
+            <text x={PAD.left - 8} y={yOf(tick) + 4} textAnchor="end" fontSize="10" fill="var(--chart-axis, #73877a)">{tick}°</text>
           </g>
         ))}
 
         {/* Reference thresholds: 100° knee, 45° trunk */}
-        <line x1={PAD.left} y1={yOf(100)} x2={W - PAD.right} y2={yOf(100)} stroke="#2d694c" strokeOpacity="0.35" strokeDasharray="5 4" />
-        <line x1={PAD.left} y1={yOf(45)} x2={W - PAD.right} y2={yOf(45)} stroke="#d97706" strokeOpacity="0.4" strokeDasharray="5 4" />
+        <line x1={PAD.left} y1={yOf(100)} x2={W - PAD.right} y2={yOf(100)} stroke="var(--chart-knee, #2d694c)" strokeOpacity="0.4" strokeDasharray="5 4" />
+        <line x1={PAD.left} y1={yOf(45)} x2={W - PAD.right} y2={yOf(45)} stroke="var(--chart-trunk, #d97706)" strokeOpacity="0.45" strokeDasharray="5 4" />
 
         {/* Active rep highlight band */}
         {activeRep && (
@@ -153,17 +153,17 @@ export function KinematicsChart({
             width={Math.max(4, xOf(activeRep.end_time_s) - xOf(activeRep.start_time_s))}
             height={PLOT_H}
             fill="#d8f370"
-            fillOpacity="0.28"
+            fillOpacity="0.18"
             rx="3"
           />
         )}
 
         {/* Smoothed angle curves */}
         {kneePaths.map((d, i) => (
-          <path key={`k-${i}`} d={d} fill="none" stroke="#1e503a" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <path key={`k-${i}`} d={d} fill="none" stroke="var(--chart-knee, #1e503a)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
         ))}
         {trunkPaths.map((d, i) => (
-          <path key={`t-${i}`} d={d} fill="none" stroke="#d97706" strokeWidth="2.0" strokeLinecap="round" strokeLinejoin="round" />
+          <path key={`t-${i}`} d={d} fill="none" stroke="var(--chart-trunk, #d97706)" strokeWidth="2.0" strokeLinecap="round" strokeLinejoin="round" />
         ))}
 
         {/* Clickable rep bottom pins */}
@@ -177,8 +177,8 @@ export function KinematicsChart({
               className="chart-pin"
               onClick={e => { e.stopPropagation(); onSelectRep(rep.rep_id); }}
             >
-              <circle cx={rx} cy={ry} r={isAct ? 6.5 : 5} fill={isAct ? "#dc2626" : "#fff"} stroke="#dc2626" strokeWidth="2" />
-              <text x={rx} y={Math.max(PAD.top + 10, ry - 10)} textAnchor="middle" fontSize="10" fontWeight="700" fill="#991b1b">
+              <circle cx={rx} cy={ry} r={isAct ? 6.5 : 5} fill={isAct ? "var(--chart-playhead, #ef4444)" : "var(--chart-pin-bg, #fff)"} stroke="var(--chart-playhead, #ef4444)" strokeWidth="2" />
+              <text x={rx} y={Math.max(PAD.top + 10, ry - 10)} textAnchor="middle" fontSize="10" fontWeight="700" fill="var(--chart-pin-text, #991b1b)">
                 R{rep.rep_id}
               </text>
             </g>
@@ -186,14 +186,14 @@ export function KinematicsChart({
         })}
 
         {/* Synced playhead */}
-        <line x1={playX} y1={PAD.top} x2={playX} y2={H - PAD.bottom} stroke="#dc2626" strokeWidth="1.6" />
-        <polygon points={`${playX - 4},${PAD.top} ${playX + 4},${PAD.top} ${playX},${PAD.top + 6}`} fill="#dc2626" />
+        <line x1={playX} y1={PAD.top} x2={playX} y2={H - PAD.bottom} stroke="var(--chart-playhead, #ef4444)" strokeWidth="1.6" />
+        <polygon points={`${playX - 4},${PAD.top} ${playX + 4},${PAD.top} ${playX},${PAD.top + 6}`} fill="var(--chart-playhead, #ef4444)" />
 
         {/* X axis ticks */}
         {[0, 0.25, 0.5, 0.75, 1].map(frac => {
           const t = frac * maxTime;
           return (
-            <text key={frac} x={xOf(t)} y={H - 6} textAnchor="middle" fontSize="10" fill="#73877a">
+            <text key={frac} x={xOf(t)} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--chart-axis, #73877a)">
               {t.toFixed(1)}s
             </text>
           );

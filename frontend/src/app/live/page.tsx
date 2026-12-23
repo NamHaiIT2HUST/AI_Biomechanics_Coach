@@ -299,8 +299,8 @@ function LiveMirrorContent() {
             Giọng nhắc: {voiceOn ? "BẬT" : "TẮT"}
           </button>
           {status === "running" ? (
-            <button type="button" className="app-btn-primary" disabled={saving} onClick={() => stopMirror(true)}>
-              {saving ? "Đang lưu..." : "■ Kết thúc & Lưu"}
+            <button type="button" className="app-btn-primary" disabled={saving} onClick={() => stopMirror(reps.length > 0)}>
+              {saving ? "Đang lưu..." : reps.length > 0 ? `■ Kết thúc & Lưu (${reps.length} rep)` : "■ Dừng Webcam"}
             </button>
           ) : (
             <button type="button" className="app-btn-primary" disabled={status === "loading"} onClick={startMirror}>

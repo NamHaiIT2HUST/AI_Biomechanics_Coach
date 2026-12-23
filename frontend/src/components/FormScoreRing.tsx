@@ -16,12 +16,12 @@ export function FormScoreRing({ score, size = 108, label = "ĐIỂM FORM", subla
 
   const color =
     score == null
-      ? "#9cb2a4"
+      ? "var(--ring-muted, #9cb2a4)"
       : safe >= 80
-      ? "#2e8b57"
+      ? "var(--ring-good, #2e8b57)"
       : safe >= 60
-      ? "#d97706"
-      : "#c2410c";
+      ? "var(--ring-mid, #d97706)"
+      : "var(--ring-warn, #c2410c)";
 
   const tier =
     score == null
@@ -41,7 +41,7 @@ export function FormScoreRing({ score, size = 108, label = "ĐIỂM FORM", subla
             cy={size / 2}
             r={r}
             fill="none"
-            stroke="#e4eee2"
+            stroke="var(--ring-track, #e4eee2)"
             strokeWidth={stroke}
           />
           <circle

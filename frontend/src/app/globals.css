@@ -1273,6 +1273,65 @@ html{scroll-behavior:smooth}
 .app-shell-v2 .rule-status.insufficient_data{background:rgba(148,163,184,.14);color:var(--app-muted)}
 .app-shell-v2.app-light .rule-status{background:#e7f4ea;color:#1b5c3b}
 .app-shell-v2.app-light .rule-status.finding{background:#fff2df;color:#92672b}
+
+/* ── KinematicsChart, FormScoreRing, Gauges & SessionBar Dark/Light Tokens ── */
+.app-shell-v2{
+  --chart-grid:rgba(148,179,165,.18);
+  --chart-axis:#88a898;
+  --chart-knee:#d8f370;
+  --chart-trunk:#38bdf8;
+  --chart-pin-bg:#0a1c15;
+  --chart-pin-text:#fca5a5;
+  --chart-playhead:#f87171;
+  --ring-track:rgba(255,255,255,.1);
+  --ring-good:#4ade80;
+  --ring-mid:#fbbf24;
+  --ring-warn:#fb923c;
+  --ring-muted:#6d8b7d;
+}
+.app-shell-v2.app-light{
+  --chart-grid:#e4ece2;
+  --chart-axis:#6b8073;
+  --chart-knee:#1e503a;
+  --chart-trunk:#d97706;
+  --chart-pin-bg:#ffffff;
+  --chart-pin-text:#991b1b;
+  --chart-playhead:#dc2626;
+  --ring-track:#e4eee2;
+  --ring-good:#1e7a48;
+  --ring-mid:#d97706;
+  --ring-warn:#c2410c;
+  --ring-muted:#9cb2a4;
+}
+.app-shell-v2 .chart-card{background:var(--app-surface-2);border-color:var(--app-border);color:var(--app-ink)}
+.app-shell-v2 .chart-legend{color:var(--app-muted)}
+.app-shell-v2 .chart-legend b{color:var(--app-ink)}
+.app-shell-v2 .chart-hint{color:var(--app-muted)}
+.app-shell-v2 .dot-knee{background:var(--chart-knee)}
+.app-shell-v2 .dot-trunk{background:var(--chart-trunk)}
+.app-shell-v2 .session-bar{background:var(--app-surface);border-color:var(--app-border);color:var(--app-ink)}
+.app-shell-v2 .session-bar-head b,.app-shell-v2 .session-metrics b{color:var(--app-ink)}
+.app-shell-v2 .session-metrics{color:var(--app-muted)}
+.app-shell-v2 .session-badge.ok{background:rgba(52,211,153,.14);color:#6ee7b7}
+.app-shell-v2 .session-badge.warn{background:rgba(245,158,11,.16);color:#fbbf24}
+.app-shell-v2.app-light .session-badge.ok{background:#e7f4ea;color:#1b5c3b}
+.app-shell-v2.app-light .session-badge.warn{background:#fff2df;color:#92672b}
+.app-shell-v2 .gauge-track{background:rgba(255,255,255,.1)}
+.app-shell-v2.app-light .gauge-track{background:#e2ece0}
+.app-shell-v2 .gauge-mark{background:#edf7f1}
+.app-shell-v2.app-light .gauge-mark{background:#163829}
+.app-shell-v2 .gauge-ok{color:#4ade80}
+.app-shell-v2.app-light .gauge-ok{color:#1e6b40}
+.app-shell-v2 .gauge-warn{color:#fbbf24}
+.app-shell-v2.app-light .gauge-warn{color:#b45309}
+.app-shell-v2 .gauge-foot,.app-shell-v2 .rep-timeline-head{color:var(--app-muted)}
+.app-shell-v2 .rep-timeline-track{background:rgba(255,255,255,.08)}
+.app-shell-v2.app-light .rep-timeline-track{background:#e5efe3}
+.app-shell-v2 .rep-timeline-playhead{background:#f8fafc;box-shadow:0 0 6px rgba(255,255,255,.45)}
+.app-shell-v2.app-light .rep-timeline-playhead{background:#132a20;box-shadow:none}
+.app-shell-v2 .snapshot-zoom{position:absolute;right:8px;bottom:8px;border:1px solid rgba(255,255,255,.2);background:rgba(7,20,16,.82);color:#edf7f1;border-radius:7px;padding:4px 9px;font-size:11.5px;font-weight:700;cursor:pointer}
+.app-shell-v2 .snapshot-zoom:hover{background:var(--app-accent);color:var(--app-accent-ink);border-color:var(--app-accent)}
+.confirm-del-group{display:inline-flex;align-items:center;gap:6px}
 @media(max-width:1120px){
   .app-shell-v2 .studio-grid{grid-template-columns:1fr}
 }

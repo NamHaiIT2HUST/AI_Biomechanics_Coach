@@ -164,6 +164,7 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [editingProfile, setEditingProfile] = useState(false);
   const [fullName, setFullName] = useState(user.full_name);
@@ -198,6 +199,7 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
   }, [loadData]);
 
   async function handleDelete(id: string) {
+    setConfirmDeleteId(null);
     setDeletingId(id);
     try {
       const res = await apiFetch(`/api/v1/analyses/${id}`, { method: "DELETE" });
@@ -409,14 +411,34 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
                             <Link href={`/studio?id=${item.id}`} className="v2-act-open">
                               Mở Studio
                             </Link>
-                            <button
-                              type="button"
-                              className="v2-act-del"
-                              disabled={deletingId === item.id || item.status === "queued" || item.status === "processing"}
-                              onClick={() => handleDelete(item.id)}
-                            >
-                              Xóa
-                            </button>
+                            {confirmDeleteId === item.id ? (
+                              <span className="confirm-del-group">
+                                <button
+                                  type="button"
+                                  className="v2-act-del"
+                                  disabled={deletingId === item.id}
+                                  onClick={() => handleDelete(item.id)}
+                                >
+                                  {deletingId === item.id ? "Đang xóa..." : "Xác nhận"}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="v2-act-open"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                >
+                                  Hủy
+                                </button>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                className="v2-act-del"
+                                disabled={deletingId === item.id || item.status === "queued" || item.status === "processing"}
+                                onClick={() => setConfirmDeleteId(item.id)}
+                              >
+                                Xóa
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

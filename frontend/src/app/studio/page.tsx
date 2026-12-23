@@ -288,6 +288,7 @@ function StudioInner() {
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [viewMode, setViewMode] = useState<"upload" | "studio">(queryId ? "studio" : "upload");
   const [uiMode, setUiMode] = useState<"beginner" | "expert">("beginner");
@@ -468,6 +469,7 @@ function StudioInner() {
     if (!job || busy) return;
     setError(null);
     setNotice(null);
+    setConfirmDelete(false);
     setDeleting(true);
     try {
       const res = await apiFetch(`/api/v1/analyses/${job.id}`, {
@@ -527,9 +529,20 @@ function StudioInner() {
       <button type="button" className="top-btn" onClick={downloadResult}>
         Tải JSON
       </button>
-      <button type="button" className="top-btn danger" disabled={deleting} onClick={deleteJob}>
-        {deleting ? "Đang xóa..." : "Xóa"}
-      </button>
+      {confirmDelete ? (
+        <span className="confirm-del-group">
+          <button type="button" className="top-btn danger" disabled={deleting} onClick={deleteJob}>
+            {deleting ? "Đang xóa..." : "Xác nhận xóa?"}
+          </button>
+          <button type="button" className="top-btn" disabled={deleting} onClick={() => setConfirmDelete(false)}>
+            Hủy
+          </button>
+        </span>
+      ) : (
+        <button type="button" className="top-btn danger" disabled={deleting} onClick={() => setConfirmDelete(true)}>
+          Xóa
+        </button>
+      )}
     </>
   ) : null;
 
