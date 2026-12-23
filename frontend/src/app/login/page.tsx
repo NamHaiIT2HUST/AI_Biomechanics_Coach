@@ -39,50 +39,22 @@ function LoginForm() {
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-shell">
-        <div className="auth-aside">
-          <Link href="/" className="brand brand-link">
-            <BrandLogo size={40} />
-            <div>
-              <strong>BIOMECHANICS COACH</strong>
-              <small>AI FITNESS PLATFORM</small>
-            </div>
+    <div className="auth-v2-root">
+      <div className="auth-v2-glow" aria-hidden="true" />
+      <div className="auth-v2-card">
+        <div className="auth-v2-header">
+          <Link href="/" className="auth-v2-brand">
+            <BrandLogo size={42} />
           </Link>
-
-          <div className="auth-aside-copy">
-            <div className="eyebrow" style={{ color: "#d8f370" }}>
-              <span style={{ background: "#d8f370" }} /> KHÔNG GIAN THEO DÕI CÁ NHÂN
-            </div>
-            <h1>Chào mừng trở lại phòng tập dữ liệu của bạn.</h1>
-            <p>
-              Đăng nhập để xem lại biểu đồ tiến bộ độ sâu gối, lịch sử các buổi phân tích Squat và mở lại từng video trong Studio khung hình.
-            </p>
-          </div>
-
-          <ul className="auth-perks">
-            <li>Lưu lịch sử phân tích riêng biệt theo tài khoản</li>
-            <li>Theo dõi xu hướng độ sâu, độ ngả thân &amp; độ mượt qua từng buổi</li>
-            <li>Mở lại bất kỳ buổi tập cũ nào trong Biomechanics Studio</li>
-          </ul>
+          <h1>Đăng nhập</h1>
+          <p>Tiếp tục theo dõi kỹ thuật &amp; dữ liệu buổi tập của bạn.</p>
         </div>
 
-        <div className="auth-card">
-          <div className="auth-card-top">
-            <Link href="/" className="auth-back-link">
-              ← Về trang giới thiệu
-            </Link>
-          </div>
-          <h2>Đăng nhập hệ thống</h2>
-          <p className="muted">Nhập email và mật khẩu tài khoản của bạn để tiếp tục.</p>
-
-          <form onSubmit={onSubmit} className="auth-form">
-            <label className="field-label" htmlFor="login-email">
-              Email
-            </label>
+        <form onSubmit={onSubmit} className="auth-v2-form">
+          <div className="auth-v2-field">
+            <label htmlFor="login-email">Email</label>
             <input
               id="login-email"
-              className="text-input"
               type="email"
               required
               autoComplete="email"
@@ -90,13 +62,12 @@ function LoginForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
+          </div>
 
-            <label className="field-label" htmlFor="login-password">
-              Mật khẩu
-            </label>
+          <div className="auth-v2-field">
+            <label htmlFor="login-password">Mật khẩu</label>
             <input
               id="login-password"
-              className="text-input"
               type="password"
               required
               autoComplete="current-password"
@@ -104,43 +75,40 @@ function LoginForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
-
-            {error && (
-              <div className="message error" role="alert">
-                {error}
-              </div>
-            )}
-
-            <button type="submit" className="primary" style={{ marginTop: 20 }} disabled={submitting}>
-              {submitting ? "Đang đăng nhập..." : "Đăng nhập"}
-            </button>
-          </form>
-
-          <div className="demo-accounts-box">
-            <span>TÀI KHOẢN THỬ NGHIỆM (NHẤN ĐỂ ĐIỀN NHANH)</span>
-            <div className="demo-accounts-grid">
-              <button
-                type="button"
-                className="demo-account-btn"
-                onClick={() => fillDemo("admin@biomechanics.local", "Admin123!")}
-              >
-                <b>Admin (Quản trị)</b>
-                <small>admin@biomechanics.local</small>
-              </button>
-              <button
-                type="button"
-                className="demo-account-btn"
-                onClick={() => fillDemo("user@biomechanics.local", "User123!")}
-              >
-                <b>User (Người tập mẫu)</b>
-                <small>user@biomechanics.local</small>
-              </button>
-            </div>
           </div>
 
-          <p className="auth-switch">
-            Chưa có tài khoản? <Link href="/register">Đăng ký ngay</Link>
-          </p>
+          {error && (
+            <div className="app-alert-error" role="alert">
+              {error}
+            </div>
+          )}
+
+          <button type="submit" className="auth-v2-submit" disabled={submitting}>
+            {submitting ? "Đang đăng nhập..." : "Đăng nhập →"}
+          </button>
+        </form>
+
+        <div className="auth-v2-demo">
+          <span>Dùng thử nhanh (1 chạm)</span>
+          <div className="auth-v2-demo-row">
+            <button type="button" onClick={() => fillDemo("admin@biomechanics.local", "Admin123!")}>
+              <b>Admin</b>
+              <small>Quản trị ẩn danh</small>
+            </button>
+            <button type="button" onClick={() => fillDemo("user@biomechanics.local", "User123!")}>
+              <b>User mẫu</b>
+              <small>3 buổi tập sẵn</small>
+            </button>
+          </div>
+        </div>
+
+        <div className="auth-v2-footer">
+          <span>
+            Chưa có tài khoản? <Link href="/register">Đăng ký</Link>
+          </span>
+          <Link href="/" className="auth-v2-back">
+            ← Trang chủ
+          </Link>
         </div>
       </div>
     </div>
@@ -149,7 +117,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="auth-loading-screen"><div className="spinner-ring" /></div>}>
+    <Suspense fallback={<div className="app-loading-dark"><div className="spinner-ring" /></div>}>
       <LoginForm />
     </Suspense>
   );

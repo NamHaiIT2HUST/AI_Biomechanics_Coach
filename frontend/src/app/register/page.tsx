@@ -42,63 +42,34 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-shell">
-        <div className="auth-aside">
-          <Link href="/" className="brand brand-link">
-            <BrandLogo size={40} />
-            <div>
-              <strong>BIOMECHANICS COACH</strong>
-              <small>AI FITNESS PLATFORM</small>
-            </div>
+    <div className="auth-v2-root">
+      <div className="auth-v2-glow" aria-hidden="true" />
+      <div className="auth-v2-card">
+        <div className="auth-v2-header">
+          <Link href="/" className="auth-v2-brand">
+            <BrandLogo size={42} />
           </Link>
-
-          <div className="auth-aside-copy">
-            <div className="eyebrow" style={{ color: "#d8f370" }}>
-              <span style={{ background: "#d8f370" }} /> BẮT ĐẦU HÀNH TRÌNH
-            </div>
-            <h1>Tạo hồ sơ tập luyện sinh cơ học của riêng bạn.</h1>
-            <p>
-              Lưu lại thông tin thể trạng cơ bản và theo dõi sự cải thiện kỹ thuật Squat của bạn qua từng video phân tích.
-            </p>
-          </div>
-
-          <ul className="auth-perks">
-            <li>Dashboard tổng hợp số buổi tập, tổng rep và xu hướng góc gối</li>
-            <li>Lưu ảnh bằng chứng điểm đáy rep và đồ thị động học</li>
-            <li>Bảo vệ dữ liệu cá nhân: chỉ tài khoản của bạn xem được video của mình</li>
-          </ul>
+          <h1>Tạo tài khoản</h1>
+          <p>Lưu lịch sử phân tích và theo dõi tiến bộ cá nhân.</p>
         </div>
 
-        <div className="auth-card">
-          <div className="auth-card-top">
-            <Link href="/" className="auth-back-link">
-              ← Về trang giới thiệu
-            </Link>
-          </div>
-          <h2>Đăng ký tài khoản</h2>
-          <p className="muted">Hoàn toàn cục bộ trên máy chủ dự án — mất chưa đầy 30 giây.</p>
-
-          <form onSubmit={onSubmit} className="auth-form">
-            <label className="field-label" htmlFor="reg-name">
-              Họ và tên
-            </label>
+        <form onSubmit={onSubmit} className="auth-v2-form">
+          <div className="auth-v2-field">
+            <label htmlFor="reg-name">Họ và tên</label>
             <input
               id="reg-name"
-              className="text-input"
               type="text"
               required
               placeholder="Nguyễn Văn A"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
             />
+          </div>
 
-            <label className="field-label" htmlFor="reg-email">
-              Email
-            </label>
+          <div className="auth-v2-field">
+            <label htmlFor="reg-email">Email</label>
             <input
               id="reg-email"
-              className="text-input"
               type="email"
               required
               autoComplete="email"
@@ -106,71 +77,68 @@ export default function RegisterPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
+          </div>
 
-            <label className="field-label" htmlFor="reg-password">
-              Mật khẩu (tối thiểu 6 ký tự)
-            </label>
+          <div className="auth-v2-field">
+            <label htmlFor="reg-password">Mật khẩu (tối thiểu 6 ký tự)</label>
             <input
               id="reg-password"
-              className="text-input"
               type="password"
               required
               minLength={6}
               autoComplete="new-password"
-              placeholder="Nhập mật khẩu"
+              placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
+          </div>
 
-            <div className="auth-row-2">
-              <div>
-                <label className="field-label" htmlFor="reg-height">
-                  Chiều cao (cm, tuỳ chọn)
-                </label>
-                <input
-                  id="reg-height"
-                  className="text-input"
-                  type="number"
-                  min={100}
-                  max={250}
-                  step="0.5"
-                  placeholder="170"
-                  value={heightCm}
-                  onChange={(e) => setHeightCm(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="reg-level">
-                  Trình độ tập luyện
-                </label>
-                <div className="select-wrap">
-                  <select
-                    id="reg-level"
-                    value={fitnessLevel}
-                    onChange={(e) => setFitnessLevel(e.target.value as FitnessLevel)}
-                  >
-                    <option value="beginner">Người mới</option>
-                    <option value="intermediate">Trung cấp</option>
-                    <option value="advanced">Nâng cao</option>
-                  </select>
-                </div>
-              </div>
+          <div className="auth-v2-row2">
+            <div className="auth-v2-field">
+              <label htmlFor="reg-height">Chiều cao (cm)</label>
+              <input
+                id="reg-height"
+                type="number"
+                min={100}
+                max={250}
+                step="0.5"
+                placeholder="170"
+                value={heightCm}
+                onChange={(e) => setHeightCm(e.target.value)}
+              />
             </div>
+            <div className="auth-v2-field">
+              <label htmlFor="reg-level">Trình độ</label>
+              <select
+                id="reg-level"
+                value={fitnessLevel}
+                onChange={(e) => setFitnessLevel(e.target.value as FitnessLevel)}
+              >
+                <option value="beginner">Người mới</option>
+                <option value="intermediate">Trung cấp</option>
+                <option value="advanced">Nâng cao</option>
+              </select>
+            </div>
+          </div>
 
-            {error && (
-              <div className="message error" role="alert">
-                {error}
-              </div>
-            )}
+          {error && (
+            <div className="app-alert-error" role="alert">
+              {error}
+            </div>
+          )}
 
-            <button type="submit" className="primary" style={{ marginTop: 20 }} disabled={submitting}>
-              {submitting ? "Đang tạo tài khoản..." : "Tạo tài khoản & Vào hệ thống"}
-            </button>
-          </form>
+          <button type="submit" className="auth-v2-submit" disabled={submitting}>
+            {submitting ? "Đang tạo..." : "Tạo tài khoản →"}
+          </button>
+        </form>
 
-          <p className="auth-switch">
+        <div className="auth-v2-footer">
+          <span>
             Đã có tài khoản? <Link href="/login">Đăng nhập</Link>
-          </p>
+          </span>
+          <Link href="/" className="auth-v2-back">
+            ← Trang chủ
+          </Link>
         </div>
       </div>
     </div>
