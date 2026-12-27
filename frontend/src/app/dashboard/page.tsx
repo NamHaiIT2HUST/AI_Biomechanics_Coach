@@ -22,6 +22,7 @@ type AnalysisItem = {
   camera_view: string;
   original_filename: string | null;
   detected_rep_count: number;
+  form_score?: number | null;
   mean_knee_depth_deg: number | null;
   mean_trunk_lean_deg: number | null;
   smoothness_avg: number | null;
@@ -440,6 +441,7 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
                     <tr>
                       <th>Buổi tập</th>
                       <th>Rep</th>
+                      <th>Điểm</th>
                       <th>Gối / Thân</th>
                       <th>Trạng thái</th>
                       <th style={{ textAlign: "right" }}>Thao tác</th>
@@ -454,6 +456,15 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
                         </td>
                         <td>
                           <b>{item.status === "completed" ? item.detected_rep_count : "—"}</b>
+                        </td>
+                        <td>
+                          {item.form_score != null ? (
+                            <span className={`v2-pill ${item.form_score >= 80 ? "ok" : "warn"}`}>
+                              {item.form_score}/100
+                            </span>
+                          ) : (
+                            "—"
+                          )}
                         </td>
                         <td>
                           {item.mean_knee_depth_deg != null ? `${item.mean_knee_depth_deg}°` : "—"}

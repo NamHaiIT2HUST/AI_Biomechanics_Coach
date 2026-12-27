@@ -122,9 +122,9 @@ export async function updateProfile(payload: {
   height_cm?: number | null;
   fitness_level?: FitnessLevel;
 }): Promise<User> {
-  const res = await fetch(`${API}/api/v1/auth/me`, {
+  const res = await apiFetch("/api/v1/auth/me", {
     method: "PATCH",
-    headers: authHeaders({ "Content-Type": "application/json" }),
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(await parseError(res, "Không thể cập nhật hồ sơ."));

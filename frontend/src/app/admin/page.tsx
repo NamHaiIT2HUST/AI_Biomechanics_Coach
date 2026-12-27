@@ -127,7 +127,10 @@ function AdminContent() {
   }, [statusFilter, searchCode, selectedId, loadDetail]);
 
   useEffect(() => {
-    loadOverview();
+    const timer = setTimeout(() => {
+      loadOverview();
+    }, searchCode.trim() ? 220 : 0);
+    return () => clearTimeout(timer);
   }, [statusFilter, searchCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function toggleConfig() {
@@ -159,12 +162,12 @@ function AdminContent() {
       </div>
 
       {showConfig && config && (
-        <section className="v2-card" style={{ display: "grid", gap: 12 }}>
+        <section className="v2-card panel-enter" style={{ display: "grid", gap: 12 }}>
           <div className="v2-card-title" style={{ marginBottom: 0 }}>
             <span>CẤU HÌNH BÀI TẬP &amp; AI COACH ({config.exercise_name})</span>
             <small>Chỉ đọc · Không hiển thị API key</small>
           </div>
-          <div className="v2-mini-kpis" style={{ gridTemplateColumns: "repeat(4,1fr)" }}>
+          <div className="v2-mini-kpis" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))" }}>
             <div>
               <span>THỜI LƯỢNG REP TỐI THIỂU</span>
               <b>{config.rep_counter.min_duration_s ?? "—"}s</b>
@@ -173,6 +176,14 @@ function AdminContent() {
               <span>ĐỘ RÕ KHỚP TỐI THIỂU</span>
               <b>{config.rep_counter.min_visibility ?? "—"}</b>
             </div>
+            {config.rules.map((r) => (
+              <div key={r.id}>
+                <span>{r.id === "insufficient_depth" ? "NGƯỠNG GÓC GỐI" : r.id === "excessive_trunk_lean" ? "NGƯỠNG NGẢ THÂN" : r.name}</span>
+                <b>
+                  {r.operator || "≤"} {r.benchmark ?? r.threshold ?? "—"}°
+                </b>
+              </div>
+            ))}
             <div>
               <span>AI COACH PROVIDER</span>
               <b>{config.ai_coach.provider_mode.toUpperCase()}</b>

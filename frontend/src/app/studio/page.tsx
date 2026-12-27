@@ -143,20 +143,21 @@ const warningText: Record<string, string> = {
 };
 
 function formatWarningVi(raw: string): string {
-  if (warningText[raw]) return warningText[raw];
-  if (raw.startsWith("Detection and quality remain unvalidated")) {
+  const clean = raw.trim();
+  if (warningText[clean]) return warningText[clean];
+  if (clean.startsWith("Detection and quality remain unvalidated")) {
     return "Lưu ý: Ngưỡng đánh giá ở mức thử nghiệm; góc quay do người dùng chọn nên hãy đối chiếu thêm với video.";
   }
-  if (raw.startsWith("Advisory: estimated camera view")) {
+  if (clean.startsWith("Advisory: estimated camera view")) {
     return "Góc quay ước lượng có thể chưa hoàn toàn vuông góc bên hông (90°); số đo góc 2D có thể có sai số nhẹ.";
   }
-  if (raw.startsWith("Side-view metrics are unavailable")) {
+  if (clean.startsWith("Side-view metrics are unavailable")) {
     return "Các ngưỡng góc hiện chỉ áp dụng cho góc quay bên hông (90°).";
   }
-  if (raw.startsWith("Experimental bilateral supplement")) {
+  if (clean.startsWith("Experimental bilateral supplement")) {
     return "Đã bật bổ sung rep hai bên (thử nghiệm); hãy đối chiếu lại các rep bổ sung trên video.";
   }
-  return raw;
+  return clean;
 }
 const processingStages = [
   "Đọc video & kiểm tra siêu dữ liệu",
