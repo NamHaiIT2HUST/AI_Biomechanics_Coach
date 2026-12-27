@@ -34,9 +34,17 @@ function LoginForm() {
     setSubmitting(true);
     try {
       const auth = await loginUser(email, password);
-      const fallback = auth.user.role === "admin" ? "/admin" : "/dashboard";
-      const target = explicitNext && explicitNext.startsWith("/") ? explicitNext : fallback;
-      router.push(target);
+      const isAdmin = auth.user.role === "admin";
+      const fallback = isAdmin ? "/admin" : "/dashboard";
+      const safeNext =
+        explicitNext &&
+        explicitNext.startsWith("/") &&
+        !explicitNext.startsWith("//") &&
+        !(isAdmin && (explicitNext.startsWith("/dashboard") || explicitNext.startsWith("/live"))) &&
+        !(!isAdmin && explicitNext.startsWith("/admin"))
+          ? explicitNext
+          : fallback;
+      router.push(safeNext);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Đăng nhập không thành công.");
     } finally {

@@ -128,8 +128,11 @@ const ruleStatusText = {
 };
 const reasonText: Record<string, string> = {
   camera_view_not_side: "Chỉ áp dụng cho góc quay bên hông.",
+  unsupported_camera_view: "Chỉ áp dụng cho góc quay bên hông (90°).",
   low_pose_confidence: "Độ rõ khung xương ở rep này chưa đủ cao để so sánh ngưỡng.",
+  pose_quality_not_sufficient: "Độ rõ khung xương ở rep này chưa đủ cao hoặc sát điểm khuyết pose.",
   missing_measurement: "Không đo được góc ở rep này.",
+  measurement_missing_or_invalid: "Không đo được góc hợp lệ ở rep này.",
   out_of_frame: "Khớp ở rep này nằm quá sát hoặc ngoài mép khung hình.",
 };
 const warningText: Record<string, string> = {
@@ -145,8 +148,14 @@ const warningText: Record<string, string> = {
 function formatWarningVi(raw: string): string {
   const clean = raw.trim();
   if (warningText[clean]) return warningText[clean];
-  if (clean.startsWith("Detection and quality remain unvalidated")) {
-    return "Lưu ý: Ngưỡng đánh giá ở mức thử nghiệm; góc quay do người dùng chọn nên hãy đối chiếu thêm với video.";
+  if (
+    clean.startsWith("Detection and quality remain unvalidated") ||
+    clean.startsWith("Thresholds are experimental")
+  ) {
+    return "Lưu ý: Ngưỡng đánh giá ở mức thử nghiệm tham khảo kỹ thuật (không phải chẩn đoán y khoa); hãy đối chiếu thêm với video.";
+  }
+  if (clean.startsWith("Partial: reps crossing missing pose frames")) {
+    return "Độ phủ một phần: một số khung hình thiếu khung xương nên rep đi qua đoạn bị che khuất có thể không được đếm.";
   }
   if (clean.startsWith("Advisory: estimated camera view")) {
     return "Góc quay ước lượng có thể chưa hoàn toàn vuông góc bên hông (90°); số đo góc 2D có thể có sai số nhẹ.";
@@ -156,6 +165,9 @@ function formatWarningVi(raw: string): string {
   }
   if (clean.startsWith("Experimental bilateral supplement")) {
     return "Đã bật bổ sung rep hai bên (thử nghiệm); hãy đối chiếu lại các rep bổ sung trên video.";
+  }
+  if (clean.startsWith("Video FPS is below")) {
+    return "FPS của video thấp hơn mức khuyến nghị (30 FPS); nên quay ở 30–60 FPS để bắt điểm đáy chính xác hơn.";
   }
   return clean;
 }
@@ -494,7 +506,9 @@ function StudioInner() {
   }
 
   const result = job?.result;
-  const warnings = (result?.warnings || []).filter((w): w is string => Boolean(w));
+  const warnings = Array.from(
+    new Set((result?.warnings || []).filter((w): w is string => Boolean(w)).map((w) => formatWarningVi(w))),
+  );
   const candidates = result?.coverage.short_motion_candidates || [];
   const activeRep = result?.reps.find((r) => r.rep_id === selectedRep) || result?.reps[0] || null;
   const inStudio = Boolean(result && viewMode === "studio");
@@ -804,7 +818,7 @@ function StudioInner() {
 
               {warnings.length > 0 && (
                 <div className="message caution" style={{ marginTop: 0 }}>
-                  {warnings.map((w) => formatWarningVi(w)).join(" ")}
+                  {warnings.join(" ")}
                 </div>
               )}
 
