@@ -133,6 +133,7 @@ class PoseEngine:
         frames_data: List[FramePose] = []
         detected_count = 0
         frame_idx = 0
+        last_timestamp_ms = -1
 
         try:
             while cap.isOpened():
@@ -143,11 +144,12 @@ class PoseEngine:
                 if max_frames and frame_idx >= max_frames:
                     break
 
-                # MediaPipe yêu cầu RGB
+                # MediaPipe yêu cầu RGB và chuỗi timestamp_ms tăng ngặt (strictly monotonic)
                 rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
 
-                timestamp_ms = int((frame_idx / fps) * 1000)
+                timestamp_ms = max(last_timestamp_ms + 1, int(round((frame_idx / fps) * 1000)))
+                last_timestamp_ms = timestamp_ms
                 detection_result = detector.detect_for_video(mp_image, timestamp_ms)
 
                 is_detected = bool(detection_result.pose_landmarks and len(detection_result.pose_landmarks) > 0)
@@ -197,6 +199,7 @@ class PoseEngine:
             detector.close()
 
         detection_rate = (detected_count / frame_idx) if frame_idx > 0 else 0.0
+        actual_duration_s = (frame_idx / fps) if frame_idx > 0 else 0.0
 
         return VideoExtractionResult(
             video_path=video_path,
@@ -204,7 +207,7 @@ class PoseEngine:
             width=width,
             height=height,
             total_frames=frame_idx,
-            duration_s=float(duration_s),
+            duration_s=float(actual_duration_s),
             detected_frames_count=detected_count,
             detection_rate=float(detection_rate),
             frames=frames_data

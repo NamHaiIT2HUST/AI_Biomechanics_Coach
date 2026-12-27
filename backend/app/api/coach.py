@@ -165,19 +165,19 @@ async def chat_with_coach(analysis_id: UUID, payload: CoachChatRequest, request:
 
     store = request.app.state.analysis_store
     history = store.list_chat_messages(row['id'])
-    user_msg = store.add_chat_message(
-        analysis_id=row['id'],
-        role='user',
-        content=text,
-        provider='user',
-        user_id=user['id'] if user else None,
-    )
     reply_text, provider = await run_in_threadpool(
         generate_coach_reply,
         result=row['result'],
         user=user,
         history=history,
         user_message=text,
+    )
+    user_msg = store.add_chat_message(
+        analysis_id=row['id'],
+        role='user',
+        content=text,
+        provider='user',
+        user_id=user['id'] if user else None,
     )
     assistant_msg = store.add_chat_message(
         analysis_id=row['id'],

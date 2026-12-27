@@ -14,7 +14,8 @@ class Settings(BaseSettings):
     )
     APP_NAME: str = 'AI Biomechanics Coach API'
     APP_VERSION: str = '0.2.0'
-    DEBUG: bool = True
+    DEBUG: bool = False
+    CORS_ORIGINS: list[str] = ['http://localhost:3000', 'http://127.0.0.1:3000']
     DATA_PATH: Path = DATA_DIR
     RAW_VIDEO_DIR: Path = DATA_DIR / 'raw'
     OUTPUT_OVERLAY_DIR: Path = DATA_DIR / 'outputs' / 'overlays'
@@ -23,6 +24,9 @@ class Settings(BaseSettings):
     MODEL_PATH: Path = PROJECT_ROOT / 'ai' / 'models' / 'pretrained' / 'pose_landmarker_heavy.task'
     ANALYSES_DIR: Path = DATA_DIR / 'outputs' / 'analyses'
     MAX_UPLOAD_BYTES: int = 100 * 1024 * 1024
+    MAX_PENDING_JOBS: int = 8
+    LOGIN_MAX_FAILURES_PER_MIN: int = 10
+    MEDIA_TICKET_TTL_S: int = 3600
 
     # AI Coach Agent settings (Gemini for dev/testing, OpenAI for demo, offline fallback)
     AI_COACH_PROVIDER: str = 'auto'

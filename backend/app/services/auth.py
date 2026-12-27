@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import re
 import secrets
+import time
 
 _SCRYPT_N = 16384
 _SCRYPT_R = 8
@@ -60,3 +61,25 @@ def generate_session_token() -> tuple[str, str]:
 
 def hash_session_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def create_media_ticket(analysis_id: str, secret: bytes, ttl_seconds: int = 3600) -> str:
+    """Create a short-lived HMAC-SHA256 read-only media ticket scoped to one analysis_id."""
+    exp = int(time.time()) + max(60, int(ttl_seconds))
+    msg = f"{analysis_id}:{exp}".encode("utf-8")
+    sig = hmac.new(secret, msg, hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}"
+
+
+def verify_media_ticket(ticket: str | None, analysis_id: str, secret: bytes) -> bool:
+    if not ticket or "." not in ticket:
+        return False
+    try:
+        exp_str, sig = ticket.split(".", 1)
+        exp = int(exp_str)
+    except ValueError:
+        return False
+    if exp < int(time.time()):
+        return False
+    expected = hmac.new(secret, f"{analysis_id}:{exp}".encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expected)

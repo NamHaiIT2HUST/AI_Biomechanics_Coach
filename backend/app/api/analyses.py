@@ -13,8 +13,10 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from app.api.auth import get_optional_user, require_user
+from app.config import settings
 from app.core.pipeline import load_squat_config
 from app.core.scoring import compute_average_form_score, compute_session_form_score
+from app.services.auth import create_media_ticket, verify_media_ticket
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/v1', tags=['analyses'])
@@ -31,6 +33,7 @@ class AnalysisResponse(BaseModel):
     camera_view: str | None = None
     has_video: bool = True
     form_score: int | None = None
+    media_token: str | None = None
     result: dict[str, Any] | None = None
     error: str | None = None
 
@@ -94,19 +97,36 @@ class LiveSessionRequest(BaseModel):
     reps: list[LiveRepInput] = Field(min_length=1, max_length=200)
 
 
-def response(row, store=None):
+def response(row, store=None, request: Request | None = None):
     payload = dict(row)
     if store is not None:
         payload['has_video'] = (store.video_dir / row['video_name']).is_file()
     payload['form_score'] = compute_session_form_score(payload.get('result'))
+    if request is not None:
+        secret = getattr(request.app.state, 'media_secret', None)
+        if secret:
+            payload['media_token'] = create_media_ticket(
+                str(row['id']), secret, ttl_seconds=settings.MEDIA_TICKET_TTL_S
+            )
     return AnalysisResponse(**payload)
 
 
-def _check_access(row: dict, request: Request, *, allow_query_token: bool = False):
+def _check_access(
+    row: dict,
+    request: Request,
+    *,
+    allow_query_token: bool = False,
+    allow_media_ticket: bool = False,
+):
     """Enforce ownership if the analysis belongs to a registered user."""
     owner_id = row.get('user_id')
     if owner_id is None:
         return
+    if allow_media_ticket:
+        ticket = (request.query_params.get('ticket') or '').strip()
+        secret = getattr(request.app.state, 'media_secret', None)
+        if ticket and secret and verify_media_ticket(ticket, str(row['id']), secret):
+            return
     user = get_optional_user(request, allow_query=allow_query_token)
     if user is None:
         raise HTTPException(
@@ -225,7 +245,7 @@ def list_analyses(request: Request, limit: int = Query(default=50, ge=1, le=200)
 @router.get('/dashboard/summary', response_model=DashboardSummaryResponse)
 def get_dashboard_summary(request: Request):
     user = require_user(request)
-    rows = request.app.state.analysis_store.list_by_user(user['id'], limit=100)
+    rows = request.app.state.analysis_store.list_all_by_user(user['id'])
     summaries = [_summarize_row(row) for row in rows]
     completed = [item for item in summaries if item.status == 'completed']
 
@@ -286,25 +306,25 @@ def save_live_session(payload: LiveSessionRequest, request: Request):
                 'end_time_s': round(idx * 3.0, 2),
                 'min_knee_angle': knee,
                 'trunk_lean_at_bottom': trunk,
-                'quality_status': 'ok',
+                'quality_status': 'no_low_visibility_detected',
                 'assessment': [
                     {
                         'rule_id': 'insufficient_depth',
-                        'name': 'Squat Depth',
+                        'name': 'Góc gối tại đáy',
                         'status': 'finding' if knee > 100.0 else 'within_threshold',
                         'measured_value': knee,
                         'benchmark_value': 100.0,
-                        'operator': '<=',
+                        'operator': '>',
                         'reason': None,
                         'evidence_frame': 0,
                     },
                     {
                         'rule_id': 'excessive_trunk_lean',
-                        'name': 'Trunk Lean',
+                        'name': 'Độ ngả thân tại đáy',
                         'status': 'finding' if trunk > 45.0 else 'within_threshold',
                         'measured_value': trunk,
                         'benchmark_value': 45.0,
-                        'operator': '<=',
+                        'operator': '>',
                         'reason': None,
                         'evidence_frame': 0,
                     },
@@ -367,7 +387,7 @@ def save_live_session(payload: LiveSessionRequest, request: Request):
         user_id=user['id'],
         original_filename='Gương Live Webcam',
     )
-    return response(row, store)
+    return response(row, store, request)
 
 
 @router.post('/analyses', response_model=AnalysisResponse, status_code=status.HTTP_202_ACCEPTED)
@@ -386,6 +406,10 @@ async def create_analysis(
         raise HTTPException(status_code=415, detail='Only MP4 or MOV videos are supported.')
     user = get_optional_user(request)
     store = request.app.state.analysis_store
+    max_pending = int(getattr(request.app.state, 'max_pending_jobs', settings.MAX_PENDING_JOBS))
+    if max_pending > 0 and store.count_pending_jobs() >= max_pending:
+        await file.close()
+        raise HTTPException(status_code=503, detail='Bộ xử lý phân tích đang đầy hàng đợi. Vui lòng thử lại sau ít phút.')
     analysis_id = str(uuid4())
     video_name = analysis_id + extension
     target = store.video_dir / video_name
@@ -428,7 +452,7 @@ async def create_analysis(
         except RuntimeError as exc:
             store.fail(analysis_id, 'worker_unavailable')
             raise HTTPException(status_code=503, detail='Analysis worker is unavailable.') from exc
-        return response(store.get(analysis_id), store)
+        return response(store.get(analysis_id), store, request)
     finally:
         await file.close()
         if not stored:
@@ -445,7 +469,7 @@ def get_analysis(analysis_id: UUID, request: Request):
     if row is None:
         raise HTTPException(status_code=404, detail='Analysis not found.')
     _check_access(row, request)
-    return response(row, store)
+    return response(row, store, request)
 
 
 @router.delete('/analyses/{analysis_id}', status_code=status.HTTP_204_NO_CONTENT)
@@ -473,7 +497,7 @@ def get_video(analysis_id: UUID, request: Request):
     row = store.get(str(analysis_id))
     if row is None:
         raise HTTPException(status_code=404, detail='Analysis not found.')
-    _check_access(row, request, allow_query_token=True)
+    _check_access(row, request, allow_query_token=True, allow_media_ticket=True)
     path = store.video_dir / row['video_name']
     if not path.is_file():
         raise HTTPException(status_code=404, detail='Video not found.')
@@ -489,7 +513,7 @@ def get_rep_snapshot(analysis_id: UUID, rep_id: int, request: Request):
     row = store.get(str(analysis_id))
     if row is None:
         raise HTTPException(status_code=404, detail='Analysis not found.')
-    _check_access(row, request, allow_query_token=True)
+    _check_access(row, request, allow_query_token=True, allow_media_ticket=True)
     path = store.evidence_dir / str(analysis_id) / f'rep_{rep_id:02d}.jpg'
     if not path.is_file():
         raise HTTPException(status_code=404, detail='Snapshot not found.')

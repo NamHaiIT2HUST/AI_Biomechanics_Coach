@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import secrets
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,7 +16,13 @@ from app.services.analysis_store import AnalysisStore
 from app.services.seed import seed_demo_data
 
 
-def create_app(*, storage_dir: Path | None = None, runner=None, max_upload_bytes: int | None = None):
+def create_app(
+    *,
+    storage_dir: Path | None = None,
+    runner=None,
+    max_upload_bytes: int | None = None,
+    max_pending_jobs: int | None = None,
+):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         store = AnalysisStore(Path(storage_dir) if storage_dir is not None else settings.ANALYSES_DIR)
@@ -28,6 +35,9 @@ def create_app(*, storage_dir: Path | None = None, runner=None, max_upload_bytes
         app.state.max_upload_bytes = max_upload_bytes if max_upload_bytes is not None else settings.MAX_UPLOAD_BYTES
         if app.state.max_upload_bytes <= 0:
             raise ValueError('Upload limit must be positive')
+        app.state.max_pending_jobs = max_pending_jobs if max_pending_jobs is not None else settings.MAX_PENDING_JOBS
+        app.state.media_secret = secrets.token_bytes(32)
+        app.state.login_failures = {}
         app.state.analysis_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='analysis')
         try:
             yield
@@ -36,7 +46,7 @@ def create_app(*, storage_dir: Path | None = None, runner=None, max_upload_bytes
 
     app = FastAPI(title=settings.APP_NAME, version=settings.APP_VERSION,
                   description='Hệ thống phân tích video động tác gym.', lifespan=lifespan)
-    app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:3000', 'http://127.0.0.1:3000'],
+    app.add_middleware(CORSMiddleware, allow_origins=settings.CORS_ORIGINS,
                        allow_credentials=True, allow_methods=['GET', 'POST', 'PATCH', 'DELETE'], allow_headers=['*'])
     app.include_router(auth_router)
     app.include_router(admin_router)

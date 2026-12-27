@@ -1,10 +1,13 @@
 """User authentication and profile endpoints."""
 import sqlite3
+import time
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
+from app.config import settings
+from app.services.analysis_store import _UNSET
 from app.services.auth import hash_password, normalize_email, verify_password
 
 router = APIRouter(prefix='/api/v1/auth', tags=['auth'])
@@ -136,6 +139,29 @@ def register(payload: RegisterRequest, request: Request):
     return AuthResponse(access_token=token, user=to_user_public(user))
 
 
+def _check_login_rate_limit(request: Request, email: str) -> tuple[dict, str, float]:
+    buckets: dict[str, list[float]] = getattr(request.app.state, 'login_failures', {})
+    if len(buckets) > 1024:
+        cutoff_cleanup = time.monotonic() - 60.0
+        for k, timestamps in list(buckets.items()):
+            fresh = [t for t in timestamps if t > cutoff_cleanup]
+            if fresh:
+                buckets[k] = fresh
+            else:
+                buckets.pop(k, None)
+    client_ip = (request.client.host if request.client else None) or 'local'
+    key = f'{client_ip}:{email}'
+    now_mono = time.monotonic()
+    recent = [t for t in buckets.get(key, []) if t > now_mono - 60.0]
+    buckets[key] = recent
+    if len(recent) >= int(settings.LOGIN_MAX_FAILURES_PER_MIN):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail='Quá nhiều lần đăng nhập sai. Vui lòng thử lại sau 1 phút.',
+        )
+    return buckets, key, now_mono
+
+
 @router.post('/login', response_model=AuthResponse)
 def login(payload: LoginRequest, request: Request):
     try:
@@ -143,11 +169,14 @@ def login(payload: LoginRequest, request: Request):
     except ValueError as exc:
         raise HTTPException(status_code=401, detail='Email hoặc mật khẩu không đúng.') from exc
 
+    buckets, rl_key, now_mono = _check_login_rate_limit(request, email)
     store = request.app.state.analysis_store
     user = store.get_user_by_email(email)
     if user is None or not verify_password(payload.password, user['password_hash']):
+        buckets.setdefault(rl_key, []).append(now_mono)
         raise HTTPException(status_code=401, detail='Email hoặc mật khẩu không đúng.')
 
+    buckets.pop(rl_key, None)
     token = store.create_session(user['id'])
     return AuthResponse(access_token=token, user=to_user_public(user))
 
@@ -171,10 +200,11 @@ def update_me(payload: UpdateProfileRequest, request: Request):
     cleaned_name = payload.full_name.strip() if payload.full_name is not None else None
     if cleaned_name is not None and not cleaned_name:
         raise HTTPException(status_code=422, detail='Họ và tên không được để trống.')
+    height_arg = payload.height_cm if 'height_cm' in payload.model_fields_set else _UNSET
     updated = request.app.state.analysis_store.update_user_profile(
         user['id'],
         full_name=cleaned_name,
-        height_cm=payload.height_cm,
+        height_cm=height_arg,
         fitness_level=payload.fitness_level,
     )
     return to_user_public(updated)

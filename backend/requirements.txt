@@ -15,13 +15,12 @@ opencv-python>=4.9.0
 numpy>=1.26.0,<2.0.0
 scipy>=1.12.0
 
-# Machine Learning (Layer 2 Form Classification)
-xgboost>=2.0.0
+# Machine Learning (Research & Layer 2 Form Classification)
 scikit-learn>=1.4.0
 joblib>=1.3.2
-
-# Vector DB & RAG (Layer 3 AI Knowledge)
-chromadb>=0.4.24
+# Optional research extras (uncomment if running gradient-boosted or external vector experiments):
+# xgboost>=2.0.0
+# chromadb>=0.4.24
 
 # Testing & Quality
 pytest>=8.0.0

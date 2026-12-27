@@ -103,8 +103,9 @@ PRIVACY_NOTICE = (
 )
 
 
-def _aggregate_user(store, user_row: dict):
-    rows = store.list_by_user(user_row['id'], limit=100)
+def _aggregate_user(store, user_row: dict, rows: list[dict] | None = None):
+    if rows is None:
+        rows = store.list_all_by_user(user_row['id'])
     summaries = [_summarize_row(r) for r in rows]
     completed = [s for s in summaries if s.status == 'completed']
     total_reps = sum(s.detected_rep_count for s in completed)
@@ -131,6 +132,7 @@ def get_admin_overview(
     require_admin(request)
     store = request.app.state.analysis_store
     users = store.list_users(role='user')
+    grouped_rows = store.list_all_grouped_by_user()
 
     all_items: list[AnonymizedUserOverview] = []
     sys_sessions = 0
@@ -150,7 +152,7 @@ def get_admin_overview(
             fatigue_sessions,
             status_tag,
             last_active,
-        ) = _aggregate_user(store, u)
+        ) = _aggregate_user(store, u, rows=grouped_rows.get(u['id'], []))
         sys_sessions += len(summaries)
         sys_completed += len(completed)
         sys_reps += total_reps

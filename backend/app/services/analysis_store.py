@@ -9,6 +9,8 @@ from uuid import uuid4
 
 from app.services.auth import generate_session_token, hash_session_token
 
+_UNSET = object()
+
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -138,14 +140,14 @@ class AnalysisStore:
         user_id: str,
         *,
         full_name: str | None = None,
-        height_cm: float | None = None,
+        height_cm: float | None | object = _UNSET,
         fitness_level: str | None = None,
     ) -> dict | None:
         current = self.get_user_by_id(user_id)
         if current is None:
             return None
         new_name = full_name if full_name is not None else current['full_name']
-        new_height = height_cm if height_cm is not None else current['height_cm']
+        new_height = current['height_cm'] if height_cm is _UNSET else height_cm
         new_level = fitness_level if fitness_level is not None else current['fitness_level']
         with self.connect() as conn:
             conn.execute(
@@ -259,6 +261,33 @@ class AnalysisStore:
                 (user_id, safe_limit),
             ).fetchall()
         return [self._hydrate(row) for row in rows]
+
+    def list_all_by_user(self, user_id: str) -> list[dict]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                'SELECT * FROM analyses WHERE user_id=? ORDER BY created_at DESC',
+                (user_id,),
+            ).fetchall()
+        return [self._hydrate(row) for row in rows]
+
+    def list_all_grouped_by_user(self) -> dict[str, list[dict]]:
+        grouped: dict[str, list[dict]] = {}
+        with self.connect() as conn:
+            rows = conn.execute(
+                'SELECT * FROM analyses WHERE user_id IS NOT NULL ORDER BY created_at DESC'
+            ).fetchall()
+        for row in rows:
+            hydrated = self._hydrate(row)
+            uid = hydrated['user_id']
+            grouped.setdefault(uid, []).append(hydrated)
+        return grouped
+
+    def count_pending_jobs(self) -> int:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM analyses WHERE status IN ('queued', 'processing')"
+            ).fetchone()
+        return int(row['cnt']) if row is not None else 0
 
     def start(self, analysis_id: str) -> bool:
         with self.connect() as conn:

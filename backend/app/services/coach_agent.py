@@ -199,10 +199,16 @@ def _call_gemini(
             "parts": [{"text": "Tôi đã đọc dữ liệu JSON sinh cơ học và sẵn sàng phân tích chính xác theo số đo."}],
         },
     ]
+    def _append_turn(role: str, text_part: str) -> None:
+        if contents and contents[-1]["role"] == role:
+            contents[-1]["parts"][0]["text"] += f"\n\n{text_part}"
+        else:
+            contents.append({"role": role, "parts": [{"text": text_part}]})
+
     for msg in history[-8:]:
         role = "model" if msg["role"] == "assistant" else "user"
-        contents.append({"role": role, "parts": [{"text": msg["content"]}]})
-    contents.append({"role": "user", "parts": [{"text": user_message}]})
+        _append_turn(role, msg["content"])
+    _append_turn("user", user_message)
 
     payload = {
         "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
