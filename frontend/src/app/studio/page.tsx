@@ -89,6 +89,7 @@ type Job = {
   original_filename?: string | null;
   has_video?: boolean;
   form_score?: number | null;
+  media_token?: string | null;
   result: Result | null;
   error: string | null;
 };
@@ -513,9 +514,9 @@ function StudioInner() {
   const activeRep = result?.reps.find((r) => r.rep_id === selectedRep) || result?.reps[0] || null;
   const inStudio = Boolean(result && viewMode === "studio");
   const activeStage = job?.status === "queued" ? 0 : Math.min(processingStages.length - 1, 1 + Math.floor(elapsedSec / 4));
-  const videoUrl = job ? mediaUrlWithToken(`${API}/api/v1/analyses/${job.id}/video`) : "";
+  const videoUrl = job ? mediaUrlWithToken(`${API}/api/v1/analyses/${job.id}/video`, job.media_token) : "";
   const repSnapshotUrl = (repId: number) =>
-    job ? mediaUrlWithToken(`${API}/api/v1/analyses/${job.id}/reps/${repId}/snapshot`) : "";
+    job ? mediaUrlWithToken(`${API}/api/v1/analyses/${job.id}/reps/${repId}/snapshot`, job.media_token) : "";
   const hasOverlayJoints = Boolean(result?.kinematics_series?.joints?.some((j) => j != null));
   const beginnerSummary = result ? buildBeginnerSummary(result) : null;
   const sessionScore = job?.form_score ?? null;

@@ -56,10 +56,13 @@ export function authHeaders(extra?: Record<string, string>): Record<string, stri
   };
 }
 
-export function mediaUrlWithToken(url: string): string {
+export function mediaUrlWithToken(url: string, mediaToken?: string | null): string {
+  const sep = url.includes("?") ? "&" : "?";
+  if (mediaToken) {
+    return `${url}${sep}ticket=${encodeURIComponent(mediaToken)}`;
+  }
   const token = getStoredToken();
   if (!token) return url;
-  const sep = url.includes("?") ? "&" : "?";
   return `${url}${sep}token=${encodeURIComponent(token)}`;
 }
 
