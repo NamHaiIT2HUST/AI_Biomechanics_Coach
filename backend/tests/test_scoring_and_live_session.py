@@ -192,3 +192,40 @@ def test_coach_structured_brief_cites_actual_finding_reps(tmp_path):
         assert data['brief']['recommended_drill']['id'] == 'goblet_pause_box_squat'
         assert [c['rep_id'] for c in data['brief']['priority_fix']['cited_reps']] == [2]
         assert 'Rep 2' in data['quick_prompts'][0]
+
+
+def test_delete_analysis_cascades_chat_messages_and_live_fatigue_stats(tmp_path):
+    app = create_app(storage_dir=tmp_path / 'store_cascade')
+    with TestClient(app) as client:
+        reg = client.post(
+            '/api/v1/auth/register',
+            json={'email': 'cascade@example.com', 'password': 'password123', 'full_name': 'Cascade User'},
+        )
+        hdr = {'Authorization': f"Bearer {reg.json()['access_token']}"}
+        saved = client.post(
+            '/api/v1/analyses/live-session',
+            headers=hdr,
+            json={
+                'duration_s': 18.0,
+                'reps': [
+                    {'min_knee_angle': 88.0, 'trunk_lean_at_bottom': 30.0},
+                    {'min_knee_angle': 90.0, 'trunk_lean_at_bottom': 33.0},
+                    {'min_knee_angle': 93.0, 'trunk_lean_at_bottom': 37.0},
+                    {'min_knee_angle': 96.0, 'trunk_lean_at_bottom': 41.0},
+                ],
+            },
+        )
+        assert saved.status_code == 201
+        body = saved.json()
+        aid = body['id']
+        summary = body['result']['session_summary']
+        assert summary['fatigue_indicator'] is True
+        assert summary['trunk_drift_first_to_last_deg'] == 11.0
+        assert summary['knee_depth_cv_pct'] is not None
+        assert summary['trunk_lean_std_deg'] is not None
+
+        # Create a coach message, then delete analysis and ensure no orphan chat rows remain
+        assert client.post(f'/api/v1/analyses/{aid}/coach/summary', headers=hdr).status_code == 200
+        assert len(app.state.analysis_store.list_chat_messages(aid)) == 1
+        assert client.delete(f'/api/v1/analyses/{aid}', headers=hdr).status_code == 204
+        assert app.state.analysis_store.list_chat_messages(aid) == []

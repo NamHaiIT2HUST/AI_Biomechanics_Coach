@@ -326,6 +326,7 @@ class AnalysisStore:
             rep_evidence = self.evidence_dir / analysis_id
             if rep_evidence.is_dir():
                 shutil.rmtree(rep_evidence)
+            conn.execute('DELETE FROM chat_messages WHERE analysis_id=?', (analysis_id,))
             conn.execute('DELETE FROM analyses WHERE id=?', (analysis_id,))
             return 'deleted'
 

@@ -187,6 +187,8 @@ def process_job(store, analysis_id: str, runner, count_mode: str = 'standard', b
     if not store.start(analysis_id):
         return
     row = store.get(analysis_id)
+    if row is None:
+        return
     try:
         kwargs = {'camera_view': row['camera_view']}
         if count_mode == 'fast' or bilateral_supplement:
@@ -310,7 +312,23 @@ def save_live_session(payload: LiveSessionRequest, request: Request):
             }
         )
 
-    mean_knee = round(sum(r['min_knee_angle'] for r in reps_out) / len(reps_out), 1)
+    knees = [r['min_knee_angle'] for r in reps_out]
+    trunks = [r['trunk_lean_at_bottom'] for r in reps_out]
+    mean_knee = round(sum(knees) / len(knees), 1)
+    mean_trunk = sum(trunks) / len(trunks)
+    knee_cv = None
+    trunk_std = None
+    trunk_drift = None
+    fatigue_flag = False
+    if len(reps_out) >= 2:
+        knee_std = math.sqrt(sum((k - mean_knee) ** 2 for k in knees) / len(knees))
+        if mean_knee > 1e-6:
+            knee_cv = round((knee_std / mean_knee) * 100.0, 1)
+        trunk_std = round(math.sqrt(sum((t - mean_trunk) ** 2 for t in trunks) / len(trunks)), 1)
+        trunk_drift = round(trunks[-1] - trunks[0], 1)
+        if len(reps_out) >= 4 and (trunk_drift >= 8.0 or (knees[-1] - knees[0]) >= 10.0):
+            fatigue_flag = True
+
     duration_s = round(max(float(payload.duration_s or 0.0), len(reps_out) * 2.5), 1)
     result = {
         'schema_version': '1.0',
@@ -331,7 +349,10 @@ def save_live_session(payload: LiveSessionRequest, request: Request):
             'rep_count': len(reps_out),
             'available': True,
             'mean_knee_depth_deg': mean_knee,
-            'fatigue_indicator': False,
+            'knee_depth_cv_pct': knee_cv,
+            'trunk_lean_std_deg': trunk_std,
+            'trunk_drift_first_to_last_deg': trunk_drift,
+            'fatigue_indicator': fatigue_flag,
         },
         'warnings': [],
     }
