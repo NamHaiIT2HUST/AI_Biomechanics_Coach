@@ -1569,3 +1569,13 @@ html{scroll-behavior:smooth}
 .app-shell-v2 .compare-snaps img{height:220px;object-fit:contain;background:#071410;border-color:var(--app-border);cursor:zoom-in;transition:transform .18s ease,border-color .18s ease}
 .app-shell-v2 .compare-snaps img:hover{border-color:rgba(216,243,112,.45);transform:scale(1.015)}
 .app-shell-v2.app-light .compare-snaps img{background:#0f1d17}
+
+/* Agent ReAct Tool Trace Disclosure Pill */
+.coach-trace-box{margin:4px 0 7px;border:1px solid rgba(56,189,248,.24);background:rgba(56,189,248,.07);border-radius:8px;padding:5px 9px;font-size:11.5px}
+.app-shell-v2.app-light .coach-trace-box{background:#f0f9ff;border-color:#bae6fd}
+.coach-trace-box summary{cursor:pointer;font-weight:700;color:#7dd3fc;user-select:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app-shell-v2.app-light .coach-trace-box summary{color:#0369a1}
+.coach-trace-box ul{margin:6px 0 2px;padding-left:14px;display:grid;gap:4px;color:var(--app-muted)}
+.coach-trace-box li{display:grid;gap:2px;line-height:1.38}
+.coach-trace-box code{width:fit-content;font-size:10.5px;font-weight:700;color:var(--app-accent);background:rgba(216,243,112,.1);padding:1px 6px;border-radius:4px}
+.app-shell-v2.app-light .coach-trace-box code{color:#174731;background:#e7f4ea}

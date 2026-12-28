@@ -4,12 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../lib/auth";
 import { CoachAvatar3D, type CoachAvatarState, type CoachMood } from "./CoachAvatar3D";
 
+type ToolTraceItem = {
+  tool: string;
+  args: Record<string, unknown>;
+  summary: string;
+};
+
 type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
   provider: string;
   created_at: string;
+  tool_trace?: ToolTraceItem[];
 };
 
 type CitedRep = {
@@ -341,9 +348,24 @@ export function CoachChatPanel({ analysisId, onSeekRep }: Props) {
             return (
               <div key={msg.id} className={`coach-bubble ${msg.role}`}>
                 <div className="coach-bubble-meta">
-                  <b>{msg.role === "assistant" ? "HLV AI" : "Bạn"}</b>
+                  <b>{msg.role === "assistant" ? "HLV AI Agent" : "Bạn"}</b>
                   {msg.role === "assistant" && <span>{providerLabel(msg.provider)}</span>}
                 </div>
+                {msg.role === "assistant" && msg.tool_trace && msg.tool_trace.length > 0 && (
+                  <details className="coach-trace-box">
+                    <summary>
+                      ⚡ Agent đã gọi {msg.tool_trace.length} công cụ ({msg.tool_trace.map((t) => t.tool).join(", ")})
+                    </summary>
+                    <ul>
+                      {msg.tool_trace.map((t, tIdx) => (
+                        <li key={tIdx}>
+                          <code>{t.tool}</code>
+                          <span>{t.summary}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
                 <div className="coach-bubble-body">{renderFormatted(displayContent)}</div>
               </div>
             );
