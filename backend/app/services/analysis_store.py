@@ -83,8 +83,14 @@ class AnalysisStore:
                 content TEXT NOT NULL,
                 provider TEXT NOT NULL DEFAULT 'offline',
                 created_at TEXT NOT NULL,
+                tool_trace TEXT,
                 FOREIGN KEY (analysis_id) REFERENCES analyses(id) ON DELETE CASCADE
             )''')
+            chat_cols = {
+                row['name'] for row in conn.execute('PRAGMA table_info(chat_messages)').fetchall()
+            }
+            if 'tool_trace' not in chat_cols:
+                conn.execute('ALTER TABLE chat_messages ADD COLUMN tool_trace TEXT')
             conn.execute('CREATE INDEX IF NOT EXISTS idx_chat_analysis_created ON chat_messages(analysis_id, created_at ASC)')
 
     @contextmanager
@@ -360,6 +366,18 @@ class AnalysisStore:
             return 'deleted'
 
     # ── AI Coach Chat Messages ──────────────────────────────────────────────
+    def _hydrate_chat(self, row) -> dict:
+        data = dict(row)
+        raw_trace = data.get('tool_trace')
+        if isinstance(raw_trace, str) and raw_trace:
+            try:
+                data['tool_trace'] = json.loads(raw_trace)
+            except ValueError:
+                data['tool_trace'] = []
+        else:
+            data['tool_trace'] = []
+        return data
+
     def add_chat_message(
         self,
         *,
@@ -368,17 +386,19 @@ class AnalysisStore:
         content: str,
         provider: str = 'offline',
         user_id: str | None = None,
+        tool_trace: list[dict] | None = None,
     ) -> dict:
         msg_id = str(uuid4())
         ts = now()
+        trace_json = json.dumps(tool_trace or [], ensure_ascii=False)
         with self.connect() as conn:
             conn.execute(
-                '''INSERT INTO chat_messages (id, analysis_id, user_id, role, content, provider, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)''',
-                (msg_id, analysis_id, user_id, role, content, provider, ts),
+                '''INSERT INTO chat_messages (id, analysis_id, user_id, role, content, provider, created_at, tool_trace)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
+                (msg_id, analysis_id, user_id, role, content, provider, ts, trace_json),
             )
             row = conn.execute('SELECT * FROM chat_messages WHERE id=?', (msg_id,)).fetchone()
-        return dict(row)
+        return self._hydrate_chat(row)
 
     def list_chat_messages(self, analysis_id: str, *, limit: int = 100) -> list[dict]:
         safe_limit = max(1, min(int(limit), 200))
@@ -387,4 +407,4 @@ class AnalysisStore:
                 'SELECT * FROM chat_messages WHERE analysis_id=? ORDER BY created_at ASC LIMIT ?',
                 (analysis_id, safe_limit),
             ).fetchall()
-        return [dict(row) for row in rows]
+        return [self._hydrate_chat(row) for row in rows]

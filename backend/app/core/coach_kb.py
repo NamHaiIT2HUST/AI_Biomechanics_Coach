@@ -151,5 +151,5 @@ def build_context_quick_prompts(result: dict[str, Any] | None) -> list[str]:
         prompts.append("Kỹ thuật buổi này đã ổn định — mình nên nâng độ khó hay Tempo thế nào?")
 
     prompts.append("Rep nào của mình tốt nhất và rep nào cần chú ý nhất?")
-    prompts.append("Hướng dẫn chi tiết bài bổ trợ phù hợp nhất trước buổi Squat tới")
+    prompts.append("So với các buổi trước mình tiến bộ thế nào và nên tập bài bổ trợ nào?")
     return prompts

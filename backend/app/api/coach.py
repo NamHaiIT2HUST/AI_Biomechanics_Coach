@@ -1,6 +1,6 @@
 """AI Biomechanics Coach Agent endpoints (summary + grounded chat per analysis)."""
 import asyncio
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
@@ -28,6 +28,12 @@ def _lock_for(analysis_id: str) -> asyncio.Lock:
     return lock
 
 
+class ToolTraceItem(BaseModel):
+    tool: str
+    args: dict[str, Any] = {}
+    summary: str
+
+
 class ChatMessageResponse(BaseModel):
     id: str
     analysis_id: str
@@ -35,6 +41,7 @@ class ChatMessageResponse(BaseModel):
     content: str
     provider: str
     created_at: str
+    tool_trace: list[ToolTraceItem] = []
 
 
 class CitedRep(BaseModel):
@@ -129,15 +136,20 @@ async def create_coach_summary(
             )
 
         prompt = (
-            "Hãy tóm tắt buổi tập Squat này thật dễ hiểu cho người tập mới theo đúng cấu trúc 3 phần: "
+            "Hãy gọi công cụ kiểm tra tổng quan buổi tập và truy xuất kho tri thức sinh cơ học (search_biomechanics_kb) "
+            "nếu có lỗi kỹ thuật, sau đó tóm tắt buổi tập Squat này thật dễ hiểu theo cấu trúc 3 phần: "
             "Điểm làm tốt, 1 điểm ưu tiên sửa nhất, và Gợi ý buổi tới."
         )
+        trace_items: list[dict[str, Any]] = []
         reply_text, provider = await run_in_threadpool(
             generate_coach_reply,
             result=row['result'],
             user=user,
             history=[],
             user_message=prompt,
+            store=store,
+            current_analysis_id=row['id'],
+            tool_trace_out=trace_items,
         )
         if force:
             store.delete_chat_messages(row['id'])
@@ -147,6 +159,7 @@ async def create_coach_summary(
             content=reply_text,
             provider=provider,
             user_id=user['id'] if user else None,
+            tool_trace=trace_items,
         )
         return CoachReplyResponse(
             user_message=None,
@@ -165,12 +178,16 @@ async def chat_with_coach(analysis_id: UUID, payload: CoachChatRequest, request:
 
     store = request.app.state.analysis_store
     history = store.list_chat_messages(row['id'])
+    trace_items: list[dict[str, Any]] = []
     reply_text, provider = await run_in_threadpool(
         generate_coach_reply,
         result=row['result'],
         user=user,
         history=history,
         user_message=text,
+        store=store,
+        current_analysis_id=row['id'],
+        tool_trace_out=trace_items,
     )
     user_msg = store.add_chat_message(
         analysis_id=row['id'],
@@ -185,6 +202,7 @@ async def chat_with_coach(analysis_id: UUID, payload: CoachChatRequest, request:
         content=reply_text,
         provider=provider,
         user_id=user['id'] if user else None,
+        tool_trace=trace_items,
     )
     return CoachReplyResponse(
         user_message=ChatMessageResponse(**user_msg),

@@ -3,12 +3,18 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import urllib.error
 import urllib.request
 from typing import Any
 
 from app.config import settings
 from app.core.coach_kb import build_context_quick_prompts, select_kb_entry
+from app.services.coach_tools import (
+    CoachToolRuntime,
+    get_gemini_tools_schema,
+    get_openai_tools_schema,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +34,11 @@ QUY TẮC BẮT BUỘC:
    - **Điểm làm tốt:** (khen cụ thể điểm đạt ngưỡng)
    - **1 điểm ưu tiên sửa nhất:** (chỉ chọn 1 lỗi nổi bật nhất để người tập không bị ngợp)
    - **Gợi ý buổi tới:** (1 bài tập bổ trợ hoặc 1 lưu ý dễ làm ngay)
+6. SỬ DỤNG CÔNG CỤ (AGENT FUNCTION CALLING):
+   - Bạn có sẵn 4 công cụ thực thi thật: `get_session_overview`, `inspect_rep_kinematics`, `compare_user_history`, và `search_biomechanics_kb`.
+   - Khi người dùng hỏi về tiến bộ / so với các buổi trước: HÃY GỌI `compare_user_history`.
+   - Khi người dùng hỏi chi tiết 1 rep cụ thể: HÃY GỌI `inspect_rep_kinematics`.
+   - Khi cần bài bổ trợ, cơ chế giải phẫu hoặc nguồn nghiên cứu: HÃY GỌI `search_biomechanics_kb` (TF-IDF RAG) để trích dẫn chính xác.
 """
 
 QUICK_PROMPTS = [
@@ -99,14 +110,24 @@ def build_biomechanics_context(result: dict[str, Any] | None, user: dict[str, An
     return ctx
 
 
-def _offline_reply(context: dict[str, Any], question: str) -> str:
-    """Deterministic Vietnamese coach fallback strictly grounded in JSON metrics."""
+def _offline_reply(
+    context: dict[str, Any],
+    question: str,
+    tool_runtime: CoachToolRuntime | None = None,
+) -> str:
+    """Deterministic Vietnamese ReAct fallback that still executes real tools (SQLite history + TF-IDF RAG)."""
+    if tool_runtime is not None:
+        tool_runtime.execute("get_session_overview", {})
+
     rep_count = int(context.get("detected_rep_count") or 0)
     reps = context.get("reps") or []
     warnings = context.get("warnings") or []
     summary = context.get("session_summary") or {}
+    q_low = (question or "").lower()
 
     if rep_count == 0:
+        if tool_runtime is not None:
+            tool_runtime.execute("search_biomechanics_kb", {"query": "góc quay camera 2d bên hông 90 độ", "top_k": 2})
         return (
             "**Chưa phát hiện rep Squat nào trong video này.**\n\n"
             "- Hãy kiểm tra lại góc quay (khuyến nghị đặt máy ngang hông 90°, cách 2–3 m và thấy rõ từ đầu tới bàn chân).\n"
@@ -128,9 +149,58 @@ def _offline_reply(context: dict[str, Any], question: str) -> str:
     best_rep = min(knee_vals, key=lambda x: x[1]) if knee_vals else None
 
     lines = []
-    q_low = (question or "").lower()
-    if "tốt nhất" in q_low and best_rep:
+
+    # Check if user mentions a specific rep number (e.g., "Rep 2") or "tốt nhất"
+    rep_match = re.search(r"rep\s*#?(\d+)", q_low)
+    if tool_runtime is not None and rep_match:
+        inspected = tool_runtime.execute("inspect_rep_kinematics", {"rep_id": int(rep_match.group(1))})
+        if inspected.get("found"):
+            rid = inspected["rep_id"]
+            kd = inspected.get("min_knee_angle_deg")
+            td = inspected.get("trunk_lean_at_bottom_deg")
+            sm = inspected.get("smoothness_score")
+            sm_txt = f", độ mượt **{sm:.0f}/100**" if isinstance(sm, (int, float)) else ""
+            lines.append(
+                f"- **Phân tích chi tiết Rep {rid}:** Góc gối đáy **{kd:.1f}°**, độ ngả thân **{td:.1f}°**{sm_txt}."
+            )
+    elif "tốt nhất" in q_low and best_rep:
+        if tool_runtime is not None:
+            tool_runtime.execute("inspect_rep_kinematics", {"rep_id": int(best_rep[0])})
         lines.append(f"Trong {rep_count} rep đo được, **Rep {best_rep[0]}** đạt độ sâu gối tốt nhất (**{best_rep[1]:.1f}°**).")
+
+    # Check if user asks about historical progress
+    if tool_runtime is not None and any(kw in q_low for kw in ("tiến bộ", "buổi trước", "lịch sử", "so với", "tuần trước", "cải thiện")):
+        hist_cmp = tool_runtime.execute("compare_user_history", {"last_n": 5})
+        if hist_cmp.get("available"):
+            sd = hist_cmp.get("form_score_delta")
+            kd = hist_cmp.get("knee_angle_delta_deg")
+            n_prev = hist_cmp.get("previous_sessions_count")
+            trend_bits = [f"So với **{n_prev} buổi trước** (Điểm TB cũ: **{hist_cmp.get('previous_avg_form_score')}/100**)"]
+            if isinstance(sd, (int, float)):
+                trend_bits.append(f"điểm Form hôm nay thay đổi **{sd:+.1f} điểm**")
+            if isinstance(kd, (int, float)):
+                trend_bits.append(
+                    f"độ sâu gối {'sâu hơn' if kd < 0 else 'nông hơn'} **{abs(kd):.1f}°**"
+                )
+            lines.append("- **Đối chiếu lịch sử tập luyện:** " + ", ".join(trend_bits) + ".")
+
+    # Execute TF-IDF RAG retrieval based on actual fault + user question
+    rag_topic = question or ""
+    if depth_findings:
+        rag_topic += " squat nông độ sâu gối goblet pause box squat"
+    elif trunk_findings:
+        rag_topic += " đổ thân về trước excessive trunk lean giãn cổ chân bracing"
+    elif summary.get("fatigue_indicator"):
+        rag_topic += " mỏi cuối set giảm tốc độ concentric velocity nghỉ giữa hiệp"
+    else:
+        rag_topic += " kỹ thuật tốt ổn định tăng độ khó khởi động warmup"
+
+    rag_citation = None
+    if tool_runtime is not None:
+        rag_res = tool_runtime.execute("search_biomechanics_kb", {"query": rag_topic, "top_k": 2})
+        top_matches = rag_res.get("matches") or []
+        if top_matches:
+            rag_citation = top_matches[0].get("citation")
 
     # Good points
     good_parts = [f"Hệ thống ghi nhận **{rep_count} rep** hoàn chỉnh"]
@@ -169,6 +239,8 @@ def _offline_reply(context: dict[str, Any], question: str) -> str:
         )
         drill = "Duy trì khởi động khớp hông – cổ chân 5 phút và giữ nhịp **Tempo 2-1-1**."
 
+    if rag_citation:
+        drill = f"{drill} *(Nguồn: {rag_citation})*"
     lines.append(f"- **Gợi ý buổi tới:** {drill}")
 
     if "camera_view_not_side" in warnings or "partial_coverage" in warnings:
@@ -186,6 +258,9 @@ def _call_gemini(
     history: list[dict[str, str]],
     user_message: str,
     timeout_s: float,
+    *,
+    tool_runtime: CoachToolRuntime | None = None,
+    max_steps: int = 3,
 ) -> str:
     clean_model = model.removeprefix("models/")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={api_key}"
@@ -196,9 +271,10 @@ def _call_gemini(
         },
         {
             "role": "model",
-            "parts": [{"text": "Tôi đã đọc dữ liệu JSON sinh cơ học và sẵn sàng phân tích chính xác theo số đo."}],
+            "parts": [{"text": "Tôi đã đọc dữ liệu JSON sinh cơ học và sẵn sàng sử dụng công cụ để phân tích chính xác."}],
         },
     ]
+
     def _append_turn(role: str, text_part: str) -> None:
         if contents and contents[-1]["role"] == role:
             contents[-1]["parts"][0]["text"] += f"\n\n{text_part}"
@@ -210,27 +286,56 @@ def _call_gemini(
         _append_turn(role, msg["content"])
     _append_turn("user", user_message)
 
-    payload = {
-        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-        "contents": contents,
-        "generationConfig": {"temperature": 0.35, "maxOutputTokens": 700},
-    }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
-    candidates = body.get("candidates") or []
-    if not candidates:
-        raise RuntimeError("Gemini returned no candidates")
-    parts = ((candidates[0].get("content") or {}).get("parts")) or []
-    text = "".join(p.get("text", "") for p in parts).strip()
-    if not text:
-        raise RuntimeError("Gemini returned empty response")
-    return text
+    tools_cfg = get_gemini_tools_schema() if tool_runtime is not None else None
+
+    for step in range(max_steps + 1):
+        payload: dict[str, Any] = {
+            "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "contents": contents,
+            "generationConfig": {"temperature": 0.35, "maxOutputTokens": 750},
+        }
+        if tools_cfg is not None and step < max_steps:
+            payload["tools"] = tools_cfg
+
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+
+        candidates = body.get("candidates") or []
+        if not candidates:
+            raise RuntimeError("Gemini returned no candidates")
+        parts = ((candidates[0].get("content") or {}).get("parts")) or []
+        fn_calls = [p["functionCall"] for p in parts if isinstance(p, dict) and "functionCall" in p]
+
+        if fn_calls and tool_runtime is not None and step < max_steps:
+            contents.append({"role": "model", "parts": parts})
+            fn_resp_parts = []
+            for fc in fn_calls:
+                fn_name = str(fc.get("name") or "")
+                fn_args = fc.get("args") if isinstance(fc.get("args"), dict) else {}
+                tool_out = tool_runtime.execute(fn_name, fn_args)
+                fn_resp_parts.append(
+                    {
+                        "functionResponse": {
+                            "name": fn_name,
+                            "response": {"result": tool_out},
+                        }
+                    }
+                )
+            contents.append({"role": "function", "parts": fn_resp_parts})
+            continue
+
+        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+        if not text:
+            raise RuntimeError("Gemini returned empty response")
+        return text
+
+    raise RuntimeError("Gemini exceeded maximum tool-calling steps")
 
 
 def _call_openai(
@@ -240,9 +345,12 @@ def _call_openai(
     history: list[dict[str, str]],
     user_message: str,
     timeout_s: float,
+    *,
+    tool_runtime: CoachToolRuntime | None = None,
+    max_steps: int = 3,
 ) -> str:
     url = "https://api.openai.com/v1/chat/completions"
-    messages: list[dict[str, str]] = [
+    messages: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "system", "content": f"Dữ liệu phân tích Squat (JSON):\n```json\n{context_json}\n```"},
     ]
@@ -251,30 +359,61 @@ def _call_openai(
         messages.append({"role": role, "content": msg["content"]})
     messages.append({"role": "user", "content": user_message})
 
-    payload = {
-        "model": model,
-        "messages": messages,
-        "temperature": 0.35,
-        "max_tokens": 700,
-    }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
-    choices = body.get("choices") or []
-    if not choices:
-        raise RuntimeError("OpenAI returned no choices")
-    text = ((choices[0].get("message") or {}).get("content") or "").strip()
-    if not text:
-        raise RuntimeError("OpenAI returned empty response")
-    return text
+    tools_cfg = get_openai_tools_schema() if tool_runtime is not None else None
+
+    for step in range(max_steps + 1):
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "temperature": 0.35,
+            "max_tokens": 750,
+        }
+        if tools_cfg is not None and step < max_steps:
+            payload["tools"] = tools_cfg
+
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        choices = body.get("choices") or []
+        if not choices:
+            raise RuntimeError("OpenAI returned no choices")
+        msg_obj = choices[0].get("message") or {}
+        tool_calls = msg_obj.get("tool_calls") or []
+
+        if tool_calls and tool_runtime is not None and step < max_steps:
+            messages.append(msg_obj)
+            for tc in tool_calls:
+                fn = tc.get("function") or {}
+                fn_name = str(fn.get("name") or "")
+                raw_args = fn.get("arguments") or "{}"
+                try:
+                    parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                except ValueError:
+                    parsed_args = {}
+                tool_out = tool_runtime.execute(fn_name, parsed_args)
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc.get("id") or fn_name,
+                        "content": json.dumps(tool_out, ensure_ascii=False),
+                    }
+                )
+            continue
+
+        text = (msg_obj.get("content") or "").strip()
+        if not text:
+            raise RuntimeError("OpenAI returned empty response")
+        return text
+
+    raise RuntimeError("OpenAI exceeded maximum tool-calling steps")
 
 
 def generate_coach_reply(
@@ -284,19 +423,39 @@ def generate_coach_reply(
     history: list[dict[str, str]],
     user_message: str,
     provider_override: str | None = None,
+    store: Any = None,
+    current_analysis_id: str | None = None,
+    tool_trace_out: list[dict[str, Any]] | None = None,
 ) -> tuple[str, str]:
-    """Return (reply_text, provider_used) with automatic fallback to offline engine."""
+    """Return (reply_text, provider_used) with ReAct Tool-Calling and automatic fallback."""
     context = build_biomechanics_context(result, user)
     context_json = json.dumps(context, ensure_ascii=False)
     provider = (provider_override or settings.AI_COACH_PROVIDER or "auto").strip().lower()
     timeout_s = float(settings.AI_COACH_TIMEOUT_S or 25.0)
 
+    def _make_runtime() -> CoachToolRuntime:
+        return CoachToolRuntime(
+            result=result,
+            store=store,
+            user=user,
+            current_analysis_id=current_analysis_id,
+        )
+
+    def _export_trace(rt: CoachToolRuntime) -> None:
+        if tool_trace_out is not None:
+            tool_trace_out.clear()
+            tool_trace_out.extend(rt.trace)
+
     def try_openai() -> tuple[str, str] | None:
         key = (settings.OPENAI_API_KEY or "").strip()
         if not key:
             return None
+        rt = _make_runtime()
         try:
-            text = _call_openai(key, settings.OPENAI_MODEL, context_json, history, user_message, timeout_s)
+            text = _call_openai(
+                key, settings.OPENAI_MODEL, context_json, history, user_message, timeout_s, tool_runtime=rt
+            )
+            _export_trace(rt)
             return text, f"openai:{settings.OPENAI_MODEL}"
         except Exception as exc:
             logger.warning("OpenAI coach call failed: %s", exc)
@@ -305,8 +464,12 @@ def generate_coach_reply(
     def try_gemini() -> tuple[str, str] | None:
         keys = [k.strip() for k in (settings.GEMINI_API_KEY, settings.GEMINI_API_KEY_FALLBACK) if (k or "").strip()]
         for idx, key in enumerate(keys):
+            rt = _make_runtime()
             try:
-                text = _call_gemini(key, settings.GEMINI_MODEL, context_json, history, user_message, timeout_s)
+                text = _call_gemini(
+                    key, settings.GEMINI_MODEL, context_json, history, user_message, timeout_s, tool_runtime=rt
+                )
+                _export_trace(rt)
                 return text, f"gemini:{settings.GEMINI_MODEL}"
             except urllib.error.HTTPError as exc:
                 logger.warning("Gemini coach HTTP %s (key #%d)", exc.code, idx + 1)
@@ -328,7 +491,10 @@ def generate_coach_reply(
         if out:
             return out
 
-    return _offline_reply(context, user_message), "offline"
+    rt_off = _make_runtime()
+    reply = _offline_reply(context, user_message, tool_runtime=rt_off)
+    _export_trace(rt_off)
+    return reply, "offline"
 
 
 def build_structured_brief(result: dict[str, Any] | None) -> dict[str, Any]:
