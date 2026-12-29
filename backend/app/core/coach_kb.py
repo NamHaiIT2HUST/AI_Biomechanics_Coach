@@ -34,6 +34,28 @@ DRILL_KB: dict[str, dict[str, str]] = {
         "rationale": "Cải thiện độ gập cổ chân và sức mạnh cơ thân trên giúp giảm xu hướng đổ thân về trước.",
         "citation": "Schoenfeld (2010), JSCR & Myer et al. (2014), NSCA",
     },
+    "excessive_shin_angle": {
+        "id": "hip_hinge_box_squat",
+        "name": "Box Squat lùi hông kiểm soát trục ống chân",
+        "prescription": "3 hiệp × 8 rep · Nhịp 3-1-1",
+        "how_to": (
+            "Đặt ghế/bục thấp phía sau, bắt đầu pha hạ bằng cách mở và đẩy nhẹ hông ra sau (hip hinge) trước khi gập gối, "
+            "giữ trọng tâm rơi đều vào giữa bàn chân và ống chân song song với thân trên."
+        ),
+        "rationale": "Giảm mô-men trượt gối quá mức về trước (anterior knee shear) và phân bổ tải đều cho cơ mông – đùi.",
+        "citation": "Myer et al. (2014/2015), NSCA Back Squat Assessment",
+    },
+    "uncontrolled_descent": {
+        "id": "eccentric_tempo_squat",
+        "name": "Tempo Squat 3-1-1 hãm tốc pha hạ",
+        "prescription": "3 hiệp × 6–8 rep · Nghỉ 90s",
+        "how_to": (
+            "Đếm nhẩm 3 giây đều đặn suốt pha hạ xuống, dừng giữ vững 1 giây ở điểm đáy không thả lỏng hông, "
+            "sau đó đạp sàn đứng lên dứt khoát."
+        ),
+        "rationale": "Kiểm soát vận tốc góc pha hạ (eccentric velocity) giúp bảo vệ sụn khớp và giữ ổn định trục gối.",
+        "citation": "Schoenfeld (2010), JSCR & NSCA Essentials",
+    },
     "trunk_dominant_alignment": {
         "id": "heel_elevated_goblet_squat",
         "name": "Squat kê gót nhẹ (1–2 cm) kiểm soát trục thân",
@@ -100,6 +122,16 @@ def select_kb_entry(result: dict[str, Any] | None) -> tuple[str, dict[str, str]]
         for r in reps
         for a in (r.get("assessment") or [])
     )
+    has_shin = any(
+        a.get("rule_id") == "excessive_shin_angle" and a.get("status") == "finding"
+        for r in reps
+        for a in (r.get("assessment") or [])
+    )
+    has_fast_ecc = any(
+        a.get("rule_id") == "uncontrolled_descent" and a.get("status") == "finding"
+        for r in reps
+        for a in (r.get("assessment") or [])
+    )
     has_trunk_dom = any(
         (r.get("advanced_metrics") or {}).get("alignment_pattern") == "trunk_dominant"
         for r in reps
@@ -109,6 +141,10 @@ def select_kb_entry(result: dict[str, Any] | None) -> tuple[str, dict[str, str]]
         return "insufficient_depth", DRILL_KB["insufficient_depth"]
     if has_trunk:
         return "excessive_trunk_lean", DRILL_KB["excessive_trunk_lean"]
+    if has_shin:
+        return "excessive_shin_angle", DRILL_KB["excessive_shin_angle"]
+    if has_fast_ecc:
+        return "uncontrolled_descent", DRILL_KB["uncontrolled_descent"]
     if has_trunk_dom:
         return "trunk_dominant_alignment", DRILL_KB["trunk_dominant_alignment"]
     if summary.get("fatigue_indicator"):
@@ -139,12 +175,26 @@ def build_context_quick_prompts(result: dict[str, Any] | None) -> list[str]:
         for r in reps
         if any(a.get("rule_id") == "excessive_trunk_lean" and a.get("status") == "finding" for a in (r.get("assessment") or []))
     ]
+    shin_reps = [
+        r["rep_id"]
+        for r in reps
+        if any(a.get("rule_id") == "excessive_shin_angle" and a.get("status") == "finding" for a in (r.get("assessment") or []))
+    ]
+    ecc_reps = [
+        r["rep_id"]
+        for r in reps
+        if any(a.get("rule_id") == "uncontrolled_descent" and a.get("status") == "finding" for a in (r.get("assessment") or []))
+    ]
 
     prompts: list[str] = []
     if depth_reps:
         prompts.append(f"Tại sao Rep {depth_reps[0]} bị hơi nông và cách xuống sâu hơn an toàn?")
     elif trunk_reps:
         prompts.append(f"Tại sao Rep {trunk_reps[0]} bị đổ thân về trước và sửa nhanh ra sao?")
+    elif shin_reps:
+        prompts.append(f"Tại sao Rep {shin_reps[0]} bị đẩy gối quá mạnh về trước và cách lùi hông chuẩn?")
+    elif ecc_reps:
+        prompts.append(f"Tại sao Rep {ecc_reps[0]} hạ hông hơi nhanh và cách tập nhịp Tempo 3-1-1?")
     elif summary.get("fatigue_indicator"):
         prompts.append("Vì sao các rep cuối bị giảm tốc độ và mình nên nghỉ bao lâu?")
     else:

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from app.config import settings
 from app.core.biomechanics_insights import (
+    append_kinematic_assessments,
     build_coaching_insights,
     compute_rep_advanced_metrics,
     compute_session_consistency,
@@ -135,8 +136,9 @@ def analyze_squat_video(video_path, *, camera_view, config=None, engine=None, ev
     reps = []
     for rep in analysis['reps']:
         entry = dict(rep)
-        entry['assessment'] = evaluations[rep['rep_id']]['rules']
+        entry['assessment'] = list(evaluations[rep['rep_id']]['rules'])
         entry['advanced_metrics'] = compute_rep_advanced_metrics(pose, entry, default_side=analysis['dominant_side'])
+        append_kinematic_assessments(entry, camera_view=camera_view)
         entry['coaching_insights'] = build_coaching_insights(entry, camera_view=camera_view)
         if rep['rep_id'] in snapshots:
             entry['has_snapshot'] = True

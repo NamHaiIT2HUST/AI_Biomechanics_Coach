@@ -90,3 +90,42 @@ def test_build_coaching_insights_respects_camera_view_and_quality():
     }
     insights = build_coaching_insights(rep_good_view, camera_view='side_90deg')
     assert len(insights) == 3
+
+
+
+def test_append_kinematic_assessments_flags_knee_dominant_bad_squat():
+    from app.core.biomechanics_insights import append_kinematic_assessments
+    from app.core.scoring import compute_session_form_score
+    from app.services.coach_agent import build_structured_brief
+
+    bad_rep = {
+        'rep_id': 1,
+        'bottom_frame': 54,
+        'bottom_time_s': 1.8,
+        'min_knee_angle': 59.1,
+        'trunk_lean_at_bottom': 25.6,
+        'quality_status': 'no_low_visibility_detected',
+        'assessment': [
+            {'rule_id': 'insufficient_depth', 'status': 'within_threshold', 'measured_value': 59.1, 'benchmark_value': 100.0},
+            {'rule_id': 'excessive_trunk_lean', 'status': 'within_threshold', 'measured_value': 25.6, 'benchmark_value': 45.0},
+        ],
+        'advanced_metrics': {
+            'shin_angle_at_bottom_deg': 43.5,
+            'trunk_shin_diff_deg': -17.9,
+            'alignment_pattern': 'shin_dominant',
+            'peak_eccentric_vel_deg_s': 201.2,
+            'smoothness_score': 79.9,
+        },
+    }
+    rules = append_kinematic_assessments(bad_rep, camera_view='side_90deg')
+    by_id = {r['rule_id']: r for r in rules}
+    assert by_id['excessive_shin_angle']['status'] == 'finding'
+    assert by_id['uncontrolled_descent']['status'] == 'finding'
+
+    result = {'reps': [bad_rep], 'session_summary': {'fatigue_indicator': False}}
+    score = compute_session_form_score(result)
+    assert score is not None and score < 75
+
+    brief = build_structured_brief(result)
+    assert brief['verdict_tone'] == 'caution'
+    assert 'gối' in brief['headline'].lower()

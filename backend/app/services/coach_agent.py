@@ -543,6 +543,16 @@ def build_structured_brief(result: dict[str, Any] | None) -> dict[str, Any]:
         for r in reps
         if any(a.get("rule_id") == "excessive_trunk_lean" and a.get("status") == "finding" for a in (r.get("assessment") or []))
     ]
+    shin_bad = [
+        r
+        for r in reps
+        if any(a.get("rule_id") == "excessive_shin_angle" and a.get("status") == "finding" for a in (r.get("assessment") or []))
+    ]
+    ecc_bad = [
+        r
+        for r in reps
+        if any(a.get("rule_id") == "uncontrolled_descent" and a.get("status") == "finding" for a in (r.get("assessment") or []))
+    ]
     trunk_dom = [
         r for r in reps if (r.get("advanced_metrics") or {}).get("alignment_pattern") == "trunk_dominant"
     ]
@@ -591,6 +601,50 @@ def build_structured_brief(result: dict[str, Any] | None) -> dict[str, Any]:
                     "Bấm chip rep bên dưới để đối chiếu tư thế lưng ngay trên video."
                 ),
                 "cited_reps": [_cite(r) for r in trunk_bad[:4]],
+            },
+            "recommended_drill": drill,
+            "confidence_note": confidence_note,
+        }
+
+    if pattern == "excessive_shin_angle" and shin_bad:
+        worst = max(
+            shin_bad,
+            key=lambda r: float((r.get("advanced_metrics") or {}).get("shin_angle_at_bottom_deg") or 0.0),
+        )
+        w_shin = float((worst.get("advanced_metrics") or {}).get("shin_angle_at_bottom_deg") or 0.0)
+        return {
+            "verdict_tone": "caution",
+            "headline": f"Đẩy gối về trước quá mức ở {len(shin_bad)}/{len(reps)} rep",
+            "good_points": good_points,
+            "priority_fix": {
+                "title": "Lùi nhẹ hông ra sau (Hip Hinge) để giảm áp lực trượt khớp gối",
+                "detail": (
+                    f"Góc nghiêng ống chân vượt ngưỡng 35.5° (lên tới {w_shin:.1f}° ở Rep {worst['rep_id']}), "
+                    "khiến trục ống chân lệch nhiều so với thân trên. Bấm chip rep bên dưới để xem điểm đáy."
+                ),
+                "cited_reps": [_cite(r) for r in shin_bad[:4]],
+            },
+            "recommended_drill": drill,
+            "confidence_note": confidence_note,
+        }
+
+    if pattern == "uncontrolled_descent" and ecc_bad:
+        worst = max(
+            ecc_bad,
+            key=lambda r: float((r.get("advanced_metrics") or {}).get("peak_eccentric_vel_deg_s") or 0.0),
+        )
+        w_vel = float((worst.get("advanced_metrics") or {}).get("peak_eccentric_vel_deg_s") or 0.0)
+        return {
+            "verdict_tone": "caution",
+            "headline": f"Tốc độ hạ hông hơi nhanh ở {len(ecc_bad)}/{len(reps)} rep",
+            "good_points": good_points,
+            "priority_fix": {
+                "title": "Hãm tốc độ pha hạ trong 2–3 giây để giữ ổn định đáy",
+                "detail": (
+                    f"Vận tốc gập gối đỉnh đạt {w_vel:.0f}°/s ở Rep {worst['rep_id']} (> 170°/s). "
+                    "Hạ chậm có kiểm soát giúp giảm lực dội lên khớp gối."
+                ),
+                "cited_reps": [_cite(r) for r in ecc_bad[:4]],
             },
             "recommended_drill": drill,
             "confidence_note": confidence_note,

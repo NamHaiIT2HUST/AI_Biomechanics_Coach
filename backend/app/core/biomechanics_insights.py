@@ -226,6 +226,78 @@ def compute_session_consistency(reps: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+SHIN_FORWARD_THRESHOLD_DEG = 35.5
+ECCENTRIC_VEL_THRESHOLD_DEG_S = 170.0
+
+
+def append_kinematic_assessments(rep: dict[str, Any], *, camera_view: str) -> list[dict[str, Any]]:
+    """Append REHAB24-6 data-grounded shin-tracking and eccentric-control rules to rep['assessment']."""
+    rules = list(rep.get('assessment') or [])
+    existing_ids = {r.get('rule_id') for r in rules}
+    adv = rep.get('advanced_metrics') or {}
+    frame = int(rep.get('bottom_frame') or 0)
+    qual_ok = rep.get('quality_status') == 'no_low_visibility_detected'
+
+    specs = [
+        (
+            'excessive_shin_angle',
+            'Góc đẩy gối / Ống chân',
+            'shin_at_bottom',
+            SHIN_FORWARD_THRESHOLD_DEG,
+            'degree',
+            adv.get('shin_angle_at_bottom_deg'),
+            360.0,
+        ),
+        (
+            'uncontrolled_descent',
+            'Tốc độ hạ hông kiểm soát',
+            'peak_eccentric_vel',
+            ECCENTRIC_VEL_THRESHOLD_DEG_S,
+            'deg_per_s',
+            adv.get('peak_eccentric_vel_deg_s'),
+            2000.0,
+        ),
+    ]
+
+    for rule_id, name, metric, threshold, unit, val, upper in specs:
+        if rule_id in existing_ids:
+            continue
+        item: dict[str, Any] = {
+            'rule_id': rule_id,
+            'name': name,
+            'metric': metric,
+            'benchmark_value': float(threshold),
+            'operator': '>',
+            'unit': unit,
+            'evidence_frame': frame,
+            'measured_value': None,
+            'status': 'insufficient_data',
+            'reason': None,
+        }
+        if camera_view != 'side_90deg':
+            item['reason'] = 'unsupported_camera_view'
+        elif not qual_ok:
+            item['reason'] = 'pose_quality_not_sufficient'
+        elif not isinstance(val, (int, float)) or isinstance(val, bool) or not math.isfinite(val) or not (0.0 <= val <= upper):
+            item['reason'] = 'measurement_missing_or_invalid'
+        else:
+            fval = float(val)
+            item['measured_value'] = fval
+            # Also catch pronounced knee-dominant forward thrust (shin > 33.5 deg with trunk-shin diff < -14 deg)
+            diff = adv.get('trunk_shin_diff_deg')
+            shin_combo_fault = (
+                rule_id == 'excessive_shin_angle'
+                and fval > 33.5
+                and isinstance(diff, (int, float))
+                and float(diff) < -14.0
+            )
+            item['status'] = 'finding' if (fval > threshold or shin_combo_fault) else 'within_threshold'
+        rules.append(item)
+
+    rep['assessment'] = rules
+    return rules
+
+
 def build_coaching_insights(rep: dict[str, Any], *, camera_view: str) -> list[dict[str, str]]:
     """Generate actionable, non-clinical coaching cues and corrective drills per rep."""
     if camera_view != 'side_90deg' or rep.get('quality_status') != 'no_low_visibility_detected':
@@ -249,9 +321,20 @@ def build_coaching_insights(rep: dict[str, Any], *, camera_view: str) -> list[di
             'drill': 'Tempo Goblet Squat (3-1-1) + giãn cổ chân (Knee-to-Wall Dorsiflexion).',
         })
 
+    if rules.get('excessive_shin_angle', {}).get('status') == 'finding':
+        insights.append({
+            'focus': 'Kiểm soát đẩy gối về trước (Knee Tracking)',
+            'cue': 'Khởi động pha hạ bằng cách mở và lùi nhẹ hông ra sau (hip hinge) thay vì dồn toàn bộ trọng tâm đẩy gối trượt quá mạnh về phía mũi chân.',
+            'drill': 'Box Squat lùi hông chạm ghế nhẹ (3 hiệp × 8 rep, giữ gót bám chặt sàn).',
+        })
+
     ecc_dur = rep.get('eccentric_duration_s')
     peak_ecc = adv.get('peak_eccentric_vel_deg_s')
-    if (isinstance(ecc_dur, (int, float)) and ecc_dur < 0.8) or (isinstance(peak_ecc, (int, float)) and peak_ecc > 220.0):
+    if (
+        rules.get('uncontrolled_descent', {}).get('status') == 'finding'
+        or (isinstance(ecc_dur, (int, float)) and ecc_dur < 0.8)
+        or (isinstance(peak_ecc, (int, float)) and peak_ecc > 170.0)
+    ):
         insights.append({
             'focus': 'Kiểm soát pha hạ (Eccentric Control)',
             'cue': 'Hãm tốc độ hạ xuống trong 1,5–2,5 giây thay vì thả rơi tự do để giảm xung lực lên khớp gối.',
