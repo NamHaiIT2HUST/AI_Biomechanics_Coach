@@ -1647,3 +1647,105 @@ html{scroll-behavior:smooth}
 }
 .app-shell-v2.app-light .evil-tooltip b{color:#0d261c}
 .app-shell-v2.app-light .evil-tt-time{color:#1b5c3b;border-bottom-color:#dce8da}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ADAPTIVE RESPONSIVE SYSTEM: MOBILE (<=640) · TABLET (<=1024) · LAPTOP · PC (>=1600)
+   ══════════════════════════════════════════════════════════════════════════ */
+html,body{max-width:100%;overflow-x:clip}
+.v2-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.v2-row-actions,.v2-act-open,.v2-act-del{white-space:nowrap}
+
+/* ── Wide PC / Desktop (>= 1600px): balanced centered container & airy proportions ── */
+@media(min-width:1600px){
+  .app-shell-v2{grid-template-columns:252px minmax(0,1fr)}
+  .app-canvas-v2 > .page-enter{max-width:1540px;margin-inline:auto;width:100%}
+  .app-shell-v2 .studio-grid{grid-template-columns:minmax(0,1.35fr) minmax(0,0.92fr);gap:20px}
+  .app-shell-v2 .studio-video video{max-height:440px}
+}
+
+/* ── Standard Laptop (1025px – 1440px): crisp side-by-side ergonomics ── */
+@media(min-width:1025px) and (max-width:1440px){
+  .app-shell-v2{grid-template-columns:224px minmax(0,1fr)}
+  .app-canvas-v2{padding:20px 22px 32px}
+  .app-shell-v2 .studio-grid{grid-template-columns:minmax(0,1.22fr) minmax(0,0.98fr);gap:14px}
+}
+
+/* ── Tablet & Compact Screens (<= 1024px): bottom nav + fluid 2-col grids ── */
+@media(max-width:1024px){
+  .app-canvas-v2{padding:18px 18px calc(86px + env(safe-area-inset-bottom,0px))}
+  .app-mobile-nav{
+    backdrop-filter:blur(16px) saturate(140%);
+    -webkit-backdrop-filter:blur(16px) saturate(140%);
+    padding-bottom:max(8px,env(safe-area-inset-bottom,0px));
+    height:auto;
+    min-height:60px;
+  }
+  .v2-kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .five-sec-card.has-ring{grid-template-columns:1fr;gap:12px}
+  .app-shell-v2 .workspace{grid-template-columns:1fr}
+  .app-shell-v2 .upload-card{position:static}
+}
+
+/* ── Mobile Phones (<= 768px): zero horizontal overflow, touch-friendly controls ── */
+@media(max-width:768px){
+  .app-topbar-v2{
+    height:auto;
+    min-height:56px;
+    padding:10px 14px;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+  .app-crumb{font-size:11px;min-width:0}
+  .app-top-right{flex-wrap:wrap;gap:6px;justify-content:flex-end}
+  .app-top-right .top-btn{padding:6px 9px;font-size:11.5px}
+  .v2-page-head{flex-direction:column;align-items:flex-start;gap:10px}
+  .v2-page-head h1{font-size:22px}
+  .v2-head-actions{width:100%;flex-wrap:wrap}
+  .v2-head-actions > a,.v2-head-actions > button{flex:1 1 auto;justify-content:center;text-align:center}
+
+  /* Onboarding & Auth Modals fit comfortably inside mobile viewport */
+  .onb-backdrop{padding:10px;align-items:center}
+  .onb-modal{max-height:90dvh;overflow-y:auto;padding:16px;border-radius:15px}
+  .onb-body h2{font-size:17.5px}
+  .onb-footer{flex-direction:column-reverse;align-items:stretch}
+  .onb-nav-right{width:100%;display:grid;grid-template-columns:1fr}
+  .auth-v2-card{padding:22px 18px;border-radius:16px}
+  .auth-v2-row2{grid-template-columns:1fr}
+
+  /* Studio & Live Mirror mobile ergonomics */
+  .studio-strip{padding:12px 14px;gap:10px}
+  .studio-kpis{width:100%;justify-content:space-between;gap:10px}
+  .playback-bar{padding:8px 10px;gap:8px}
+  .pb-group,.pb-speeds{flex-wrap:wrap;width:100%}
+  .filming-guide-grid,.compare-deltas,.compare-snaps,.session-metrics{grid-template-columns:1fr}
+  .app-shell-v2 .compare-snaps img{height:190px}
+  .coach3d-stage{flex-direction:column;align-items:flex-start;gap:10px}
+  .coach3d-meta{width:100%}
+  .coach-input-row{flex-direction:column}
+  .coach-input-row button{width:100%}
+
+  /* Landing page compact mobile header & hero */
+  .lp-nav-inner{padding:0 14px;gap:8px}
+  .lp-brand-sub{display:none}
+  .lp-nav-cta-pro{padding:8px 12px;font-size:12.5px}
+  .lp-util-btn{padding:6px 9px;font-size:11.5px}
+  .lp-hero{padding-top:96px}
+  .lp-hero-actions{flex-direction:column;width:100%}
+  .lp-hero-actions > a,.lp-hero-actions > button{width:100%;justify-content:center}
+
+  /* Prevent iOS Safari auto-zoom on form inputs */
+  input[type="text"],input[type="email"],input[type="password"],input[type="number"],select,textarea{
+    font-size:16px;
+  }
+}
+
+/* ── Small Mobile Phones (<= 430px) ── */
+@media(max-width:430px){
+  .app-canvas-v2{padding:12px 12px calc(84px + env(safe-area-inset-bottom,0px))}
+  .v2-card,.app-shell-v2 .card{padding:14px}
+  .v2-mini-kpis,.inspector-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .v2-kpi-strip{grid-template-columns:1fr 1fr;gap:8px}
+  .v2-kpi-box{padding:12px}
+  .v2-kpi-box strong{font-size:22px}
+  .evil-tooltip{min-width:118px;font-size:11px;padding:6px 8px}
+}
