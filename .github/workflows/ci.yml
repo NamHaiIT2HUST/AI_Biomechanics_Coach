@@ -1,0 +1,175 @@
+name: CI/CD — AI Biomechanics Coach
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repo-hygiene-security:
+    name: Repo Hygiene & Secret Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure secrets and heavy artifacts are never committed
+        run: |
+          set -e
+          if [ -n "$(git ls-files .env backend/.env frontend/.env.local)" ]; then
+            echo "ERROR: Environment secret file is tracked in Git!"
+            exit 1
+          fi
+          if [ -n "$(git ls-files '*.mp4' '*.mov' '*.task' '*.sqlite3' '*.joblib')" ]; then
+            echo "ERROR: Heavy media, model weight, or SQLite DB is tracked in Git!"
+            exit 1
+          fi
+          python3 -c "import json, pathlib; json.loads(pathlib.Path('backend/app/exercises/squat.json').read_text(encoding='utf-8')); print('squat.json valid')"
+
+  backend-tests:
+    name: Backend Unit & Integration Tests (Python 3.11)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install OpenCV/MediaPipe system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend & ML benchmark dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt "xgboost>=2.0.0"
+
+      - name: Run full pytest suite (181+ tests)
+        env:
+          AI_COACH_PROVIDER: offline
+        run: |
+          pytest backend/tests/ -v --junitxml=backend-junit.xml
+
+      - name: Upload JUnit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-pytest-report
+          path: backend-junit.xml
+
+  frontend-build:
+    name: Frontend TypeCheck & Production Build (Next.js 16)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run TypeScript strict typecheck
+        run: npx tsc --noEmit
+
+      - name: Build Next.js production bundle
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
+        run: npm run build
+
+  api-smoke-e2e:
+    name: Live Uvicorn API E2E Smoke Test
+    runs-on: ubuntu-latest
+    needs: [backend-tests, repo-hygiene-security]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install OpenCV/MediaPipe system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+
+      - name: Boot live FastAPI server & run E2E HTTP smoke checks
+        env:
+          AI_COACH_PROVIDER: offline
+        run: |
+          python -u -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID || true" EXIT
+
+          python - <<'PY'
+          import time, httpx
+
+          base = "http://127.0.0.1:8000"
+          for _ in range(40):
+              try:
+                  r = httpx.get(f"{base}/health", timeout=2.0)
+                  if r.status_code == 200:
+                      break
+              except Exception:
+                  time.sleep(0.5)
+          else:
+              raise SystemExit("Backend server failed to start")
+
+          with httpx.Client(base_url=base, timeout=15.0) as http:
+              assert http.get("/health").json()["status"] == "healthy"
+              assert http.get("/api/v1/exercises").status_code == 200
+
+              u = http.post("/api/v1/auth/login", json={"email": "user@biomechanics.local", "password": "User123!"})
+              assert u.status_code == 200
+              uh = {"Authorization": f"Bearer {u.json()['access_token']}"}
+              assert http.get("/api/v1/dashboard/summary", headers=uh).status_code == 200
+              assert http.get("/api/v1/admin/overview", headers=uh).status_code == 403
+
+              live = http.post(
+                  "/api/v1/analyses/live-session",
+                  headers=uh,
+                  json={"duration_s": 10.0, "reps": [{"min_knee_angle": 92.0, "trunk_lean_at_bottom": 34.0}]},
+              )
+              assert live.status_code == 201
+              aid = live.json()["id"]
+              coach = http.post(f"/api/v1/analyses/{aid}/coach/summary", headers=uh)
+              assert coach.status_code == 200
+              assert len(coach.json()["assistant_message"]["tool_trace"]) >= 1
+
+              a = http.post("/api/v1/auth/login", json={"email": "admin@biomechanics.local", "password": "Admin123!"})
+              assert a.status_code == 200
+              ah = {"Authorization": f"Bearer {a.json()['access_token']}"}
+              ov = http.get("/api/v1/admin/overview", headers=ah)
+              assert ov.status_code == 200
+              assert "user@biomechanics.local" not in ov.text
+              print("ALL LIVE E2E SMOKE CHECKS PASSED!")
+          PY

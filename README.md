@@ -1,5 +1,7 @@
 # AI Biomechanics Coach
 
+[![CI/CD](https://github.com/NamHaiIT2HUST/AI_Biomechanics_Coach/actions/workflows/ci.yml/badge.svg)](https://github.com/NamHaiIT2HUST/AI_Biomechanics_Coach/actions/workflows/ci.yml)
+
 **Đồ án Project III — Trường Công nghệ Thông tin và Truyền thông (SoICT), ĐHBK Hà Nội**
 
 Hệ thống phân tích kỹ thuật động tác **Squat** kết hợp **Computer Vision (MediaPipe Pose Landmarker Heavy)**, **Động học & Chuỗi thời gian (Kinematics, Savitzky–Golay, FSM)**, **Machine Learning có đối chứng trên bộ dữ liệu REHAB24-6**, **ReAct Function-Calling AI Agent + TF-IDF RAG**, và **Ứng dụng Web Full-Stack (FastAPI + Next.js 16 + WebAssembly Live Mirror)**.
