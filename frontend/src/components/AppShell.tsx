@@ -34,9 +34,7 @@ type NavItem = {
   href: string;
   label: string;
   short: string;
-  shortcut?: string;
   icon: ReactNode;
-  badge?: "live";
 };
 
 const ICONS = {
@@ -240,14 +238,12 @@ export function AppShell({
             href: "/admin",
             label: isEn ? "Athlete Monitor" : "Quản trị học viên",
             short: isEn ? "Admin" : "Quản trị",
-            shortcut: "1",
             icon: ICONS.admin,
           },
           {
             href: "/studio",
             label: isEn ? "Test Studio" : "Studio thử nghiệm",
             short: "Studio",
-            shortcut: "2",
             icon: ICONS.studio,
           },
         ]
@@ -256,14 +252,12 @@ export function AppShell({
             href: "/dashboard",
             label: isEn ? "Overview" : "Tổng quan",
             short: isEn ? "Overview" : "Tổng quan",
-            shortcut: "1",
             icon: ICONS.dashboard,
           },
           {
             href: "/studio",
             label: isEn ? "Video Analysis" : "Phân tích video",
             short: isEn ? "Analyze" : "Phân tích",
-            shortcut: "2",
             icon: ICONS.studio,
           },
           {
@@ -271,7 +265,6 @@ export function AppShell({
             label: isEn ? "Live Mirror" : "Gương tập Live",
             short: isEn ? "Live" : "Gương Live",
             icon: ICONS.live,
-            badge: "live",
           },
         ];
 
@@ -386,15 +379,6 @@ export function AppShell({
             >
               <span className="sb-row-ico">{item.icon}</span>
               {!collapsed && <span className="sb-row-label">{item.label}</span>}
-              {!collapsed && item.badge === "live" && (
-                <span className="sb-live-badge" aria-hidden="true">
-                  <i />
-                  LIVE
-                </span>
-              )}
-              {!collapsed && item.shortcut && !item.badge && (
-                <kbd className="sb-kbd">{item.shortcut}</kbd>
-              )}
             </Link>
           ))}
         </nav>
