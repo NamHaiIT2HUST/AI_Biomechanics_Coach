@@ -19,6 +19,7 @@ type Rule = {
   status: "finding" | "within_threshold" | "insufficient_data";
   measured_value: number | null;
   benchmark_value: number;
+  unit?: string;
   operator: string;
   reason: string | null;
   evidence_frame: number;
@@ -99,12 +100,16 @@ type Job = {
 const LIMIT = 100 * 1024 * 1024;
 const SPEEDS = [0.25, 0.5, 0.75, 1];
 const cues: Record<string, string> = {
-  insufficient_depth: "Xem lại độ sâu tại điểm đáy và đối chiếu với mục tiêu tập cùng biên độ phù hợp của bạn.",
-  excessive_trunk_lean: "Xem lại độ ngả thân tại điểm đáy; tư thế có thể khác nhau theo kiểu squat và tải.",
+  insufficient_depth: "Hạ hông sâu thêm một chút trong biên độ khớp cho phép để đạt độ sâu tham chiếu.",
+  excessive_trunk_lean: "Giữ ngực mở và gồng chặt cơ bụng (bracing) để hạn chế đổ thân về trước.",
+  excessive_shin_angle: "Mở và lùi nhẹ hông ra sau (hip hinge) khi bắt đầu hạ để giảm lực trượt gối về trước.",
+  uncontrolled_descent: "Hãm tốc độ pha hạ chậm lại trong 2–3 giây thay vì thả rơi tự do xuống đáy.",
 };
 const ruleNames: Record<string, string> = {
   insufficient_depth: "Góc gối tại đáy",
   excessive_trunk_lean: "Độ ngả thân tại đáy",
+  excessive_shin_angle: "Góc đẩy gối / Ống chân",
+  uncontrolled_descent: "Tốc độ hạ hông kiểm soát",
 };
 const alignText: Record<string, string> = {
   balanced: "Cân bằng thân–ống chân",
@@ -1160,6 +1165,16 @@ function StudioInner() {
                         goodText="Thân ổn định"
                         warnText="Hơi đổ người"
                       />
+                      {activeRep.advanced_metrics?.shin_angle_at_bottom_deg != null && (
+                        <AngleGauge
+                          label={`Độ đẩy gối / Ống chân (Rep ${activeRep.rep_id})`}
+                          value={activeRep.advanced_metrics.shin_angle_at_bottom_deg}
+                          threshold={35.5}
+                          maxScale={60}
+                          goodText="Trục gối ổn định"
+                          warnText="Đẩy gối mạnh"
+                        />
+                      )}
                       {result && (
                         <RepCompareCard
                           reps={result.reps}
@@ -1321,20 +1336,23 @@ function StudioInner() {
                               )}
 
                               <div className="rules">
-                                {activeRep.assessment.map((rule) => (
-                                  <div className="rule" key={rule.rule_id}>
-                                    <div className="rule-title">
-                                      <strong>{ruleNames[rule.rule_id] || rule.name}</strong>
-                                      <span className={`rule-status ${rule.status}`}>{ruleStatusText[rule.status]}</span>
+                                {activeRep.assessment.map((rule) => {
+                                  const unitSuffix = rule.unit === "deg_per_s" ? "°/s" : "°";
+                                  return (
+                                    <div className={`rule ${rule.status}`} key={rule.rule_id}>
+                                      <div className="rule-title">
+                                        <strong>{ruleNames[rule.rule_id] || rule.name}</strong>
+                                        <span className={`rule-status ${rule.status}`}>{ruleStatusText[rule.status]}</span>
+                                      </div>
+                                      <p>
+                                        {rule.measured_value != null
+                                          ? `Số đo ${rule.measured_value.toFixed(1)}${unitSuffix} · Ngưỡng ≤ ${rule.benchmark_value.toFixed(1)}${unitSuffix}`
+                                          : reasonText[rule.reason || ""] || "Không có số đo đủ tin cậy."}
+                                      </p>
+                                      {rule.status === "finding" && <p className="cue">{cues[rule.rule_id] || ""}</p>}
                                     </div>
-                                    <p>
-                                      {rule.measured_value != null
-                                        ? `Số đo ${rule.measured_value.toFixed(1)}° · Ngưỡng ${rule.benchmark_value.toFixed(1)}°`
-                                        : reasonText[rule.reason || ""] || "Không có số đo đủ tin cậy."}
-                                    </p>
-                                    {rule.status === "finding" && <p className="cue">{cues[rule.rule_id] || ""}</p>}
-                                  </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             </div>
                           )}

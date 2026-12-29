@@ -58,7 +58,13 @@ function providerLabel(provider: string): string {
 
 function inferMood(text: string): CoachMood {
   const low = text.toLowerCase();
-  if (low.includes("hơi nông") || low.includes("đổ về trước") || low.includes("mỏi") || low.includes("cần sửa")) {
+  if (
+    low.includes("hơi nông") ||
+    low.includes("đổ về trước") ||
+    low.includes("đẩy gối") ||
+    low.includes("mỏi") ||
+    low.includes("cần sửa")
+  ) {
     return "caution";
   }
   if (low.includes("tốt") || low.includes("đạt") || low.includes("ổn định")) {
@@ -67,18 +73,47 @@ function inferMood(text: string): CoachMood {
   return "neutral";
 }
 
+function renderInlineTokens(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+      return <em key={idx}>{part.slice(1, -1)}</em>;
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
 function renderFormatted(text: string) {
-  return text.split("\n").map((line, idx) => {
-    const parts = line.split(/(\*\*[^*]+\*\*)/g);
+  const lines = text.split("\n");
+  return lines.map((rawLine, idx) => {
+    const trimmed = rawLine.trim();
+    if (!trimmed) return <div key={idx} className="coach-md-spacer" />;
+
+    const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+    if (headingMatch) {
+      return (
+        <h4 key={idx} className="coach-md-h">
+          {renderInlineTokens(headingMatch[1])}
+        </h4>
+      );
+    }
+
+    const bulletMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+    if (bulletMatch) {
+      return (
+        <div key={idx} className="coach-md-li">
+          <i aria-hidden="true">•</i>
+          <span>{renderInlineTokens(bulletMatch[1])}</span>
+        </div>
+      );
+    }
+
     return (
       <p key={idx} className="coach-line">
-        {parts.map((part, pIdx) =>
-          part.startsWith("**") && part.endsWith("**") ? (
-            <strong key={pIdx}>{part.slice(2, -2)}</strong>
-          ) : (
-            <span key={pIdx}>{part}</span>
-          )
-        )}
+        {renderInlineTokens(trimmed)}
       </p>
     );
   });
@@ -88,20 +123,18 @@ export function CoachChatPanel({ analysisId, onSeekRep }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [quickPrompts, setQuickPrompts] = useState<string[]>([]);
   const [brief, setBrief] = useState<CoachBrief | null>(null);
-  const [showBrief, setShowBrief] = useState(true);
+  const [subTab, setSubTab] = useState<"brief" | "chat">("brief");
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Smooth typewriter reveal for newest assistant message
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [streamLen, setStreamLen] = useState(0);
   const [isVoicing, setIsVoicing] = useState(false);
 
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Stop speech on unmount
   useEffect(() => {
     return () => {
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -115,6 +148,7 @@ export function CoachChatPanel({ analysisId, onSeekRep }: Props) {
     setLoading(true);
     setError(null);
     setStreamingId(null);
+    setSubTab("brief");
     apiFetch(`/api/v1/analyses/${analysisId}/coach/messages`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error("Không thể tải hội thoại HLV AI."))))
       .then((data) => {
@@ -156,7 +190,6 @@ export function CoachChatPanel({ analysisId, onSeekRep }: Props) {
     };
   }, [analysisId]);
 
-  // Animate streaming text reveal smoothly
   useEffect(() => {
     if (!streamingId) return;
     const target = messages.find((m) => m.id === streamingId);
@@ -169,20 +202,21 @@ export function CoachChatPanel({ analysisId, onSeekRep }: Props) {
       return;
     }
     const timer = setTimeout(() => {
-      setStreamLen((n) => Math.min(target.content.length, n + 7));
-    }, 18);
+      setStreamLen((n) => Math.min(target.content.length, n + 9));
+    }, 16);
     return () => clearTimeout(timer);
   }, [streamingId, streamLen, messages]);
 
   useEffect(() => {
-    if (listRef.current) {
+    if (subTab === "chat" && listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
-  }, [messages, sending, streamLen]);
+  }, [messages, sending, streamLen, subTab]);
 
   async function sendQuestion(text: string) {
     const trimmed = text.trim();
     if (!trimmed || sending) return;
+    setSubTab("chat");
     setSending(true);
     setError(null);
     setInput("");
@@ -261,6 +295,8 @@ export function CoachChatPanel({ analysisId, onSeekRep }: Props) {
     }
   }
 
+  const userMsgCount = messages.filter((m) => m.role === "user").length;
+
   return (
     <div className="coach-chat-card">
       <CoachAvatar3D
@@ -272,107 +308,136 @@ export function CoachChatPanel({ analysisId, onSeekRep }: Props) {
         canVoice={Boolean(lastAssistant)}
       />
 
-      <div className="coach-toolbar">
-        {brief && (
-          <button type="button" className="coach-tool-btn" onClick={() => setShowBrief((v) => !v)}>
-            {showBrief ? "Thu gọn thẻ đề xuất" : "Hiện thẻ đề xuất"}
+      {/* Clean 2-Mode Sub-Navigation: Diagnosis Brief vs Full-Height 1-1 Chat */}
+      <div className="coach-subnav">
+        <div className="coach-subtabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === "brief"}
+            className={subTab === "brief" ? "active" : ""}
+            onClick={() => setSubTab("brief")}
+          >
+            Chẩn đoán &amp; Bài tập
           </button>
-        )}
-        <button type="button" className="coach-tool-btn" disabled={sending} onClick={regenerateSummary}>
-          ↻ Phân tích lại
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === "chat"}
+            className={subTab === "chat" ? "active" : ""}
+            onClick={() => setSubTab("chat")}
+          >
+            Hỏi đáp 1-1 {userMsgCount > 0 ? `(${userMsgCount})` : ""}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className="coach-refresh-btn"
+          disabled={sending}
+          onClick={regenerateSummary}
+          title="Phân tích lại nhận xét"
+        >
+          ↻
         </button>
       </div>
 
-      {brief && showBrief && (
-        <div className={`coach-brief-box ${brief.verdict_tone}`}>
-          <div className="coach-brief-head">
-            <span className={`coach-brief-badge ${brief.verdict_tone}`}>
-              {brief.verdict_tone === "positive" ? "✓ KỸ THUẬT ỔN ĐỊNH" : "⚡ KHUYẾN NGHỊ ƯU TIÊN"}
-            </span>
-            <strong>{brief.headline}</strong>
-          </div>
-
-          <div className="coach-brief-sec">
-            <span className="coach-brief-lbl ok">ĐIỂM LÀM TỐT</span>
-            <ul>
-              {brief.good_points.map((pt, i) => (
-                <li key={i}>{pt}</li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="coach-brief-sec">
-            <span className="coach-brief-lbl warn">1 ĐIỂM ƯU TIÊN SỬA</span>
-            <b>{brief.priority_fix.title}</b>
-            <p>{brief.priority_fix.detail}</p>
-            {brief.priority_fix.cited_reps.length > 0 && (
-              <div className="coach-rep-chips">
-                {brief.priority_fix.cited_reps.map((c) => (
-                  <button
-                    key={c.rep_id}
-                    type="button"
-                    className="coach-rep-chip"
-                    onClick={() => onSeekRep?.(c.rep_id, c.bottom_time_s)}
-                    title="Nhấn để tua video tới đúng điểm đáy rep này"
-                  >
-                    ▶ Xem {c.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="coach-brief-drill">
-            <div className="coach-drill-top">
-              <span className="coach-brief-lbl drill">BÀI BỔ TRỢ ĐỀ XUẤT</span>
-              <span className="coach-drill-rx">{brief.recommended_drill.prescription}</span>
+      {subTab === "brief" ? (
+        brief ? (
+          <div className={`coach-brief-box ${brief.verdict_tone} panel-enter`}>
+            <div className="coach-brief-head">
+              <span className={`coach-brief-badge ${brief.verdict_tone}`}>
+                {brief.verdict_tone === "positive" ? "✓ KỸ THUẬT ỔN ĐỊNH" : "⚡ KHUYẾN NGHỊ ƯU TIÊN"}
+              </span>
+              <strong>{brief.headline}</strong>
             </div>
-            <strong>{brief.recommended_drill.name}</strong>
-            <p>{brief.recommended_drill.how_to}</p>
-            <small>Tham khảo: {brief.recommended_drill.citation}</small>
-          </div>
 
-          {brief.confidence_note && <div className="coach-brief-conf">⚠ {brief.confidence_note}</div>}
+            <div className="coach-brief-sec">
+              <span className="coach-brief-lbl ok">ĐIỂM LÀM TỐT</span>
+              <ul>
+                {brief.good_points.map((pt, i) => (
+                  <li key={i}>{pt}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="coach-brief-sec">
+              <span className="coach-brief-lbl warn">1 ĐIỂM ƯU TIÊN SỬA</span>
+              <b>{brief.priority_fix.title}</b>
+              <p>{brief.priority_fix.detail}</p>
+              {brief.priority_fix.cited_reps.length > 0 && (
+                <div className="coach-rep-chips">
+                  {brief.priority_fix.cited_reps.map((c) => (
+                    <button
+                      key={c.rep_id}
+                      type="button"
+                      className="coach-rep-chip"
+                      onClick={() => onSeekRep?.(c.rep_id, c.bottom_time_s)}
+                      title="Nhấn để tua video tới đúng điểm đáy rep này"
+                    >
+                      ▶ Xem {c.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="coach-brief-drill">
+              <div className="coach-drill-top">
+                <span className="coach-brief-lbl drill">BÀI BỔ TRỢ ĐỀ XUẤT</span>
+                <span className="coach-drill-rx">{brief.recommended_drill.prescription}</span>
+              </div>
+              <strong>{brief.recommended_drill.name}</strong>
+              <p>{brief.recommended_drill.how_to}</p>
+              <small>Tham khảo: {brief.recommended_drill.citation}</small>
+            </div>
+
+            {brief.confidence_note && <div className="coach-brief-conf">⚠ {brief.confidence_note}</div>}
+          </div>
+        ) : (
+          <div className="coach-typing">
+            {loading || sending ? "Đang tổng hợp chẩn đoán cơ sinh học..." : "Bấm ↻ để tạo tóm tắt kỹ thuật."}
+          </div>
+        )
+      ) : (
+        <div ref={listRef} className="coach-chat-list panel-enter">
+          {loading ? (
+            <div className="coach-typing">Đang tải hội thoại từ HLV AI 3D...</div>
+          ) : messages.length === 0 && !sending ? (
+            <div className="coach-typing">Chọn 1 gợi ý bên dưới hoặc đặt câu hỏi để HLV AI phân tích.</div>
+          ) : (
+            messages.map((msg) => {
+              const displayContent =
+                msg.id === streamingId ? msg.content.slice(0, streamLen) + "▌" : msg.content;
+              return (
+                <div key={msg.id} className={`coach-bubble ${msg.role}`}>
+                  <div className="coach-bubble-meta">
+                    <b>{msg.role === "assistant" ? "HLV AI Agent" : "Bạn"}</b>
+                    {msg.role === "assistant" && <span>{providerLabel(msg.provider)}</span>}
+                  </div>
+                  {msg.role === "assistant" && msg.tool_trace && msg.tool_trace.length > 0 && (
+                    <details className="coach-trace-box">
+                      <summary>
+                        ⚡ Đã tra cứu {msg.tool_trace.length} công cụ ({msg.tool_trace.map((t) => t.tool).join(", ")})
+                      </summary>
+                      <ul>
+                        {msg.tool_trace.map((t, tIdx) => (
+                          <li key={tIdx}>
+                            <code>{t.tool}</code>
+                            <span>{t.summary}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                  <div className="coach-bubble-body">{renderFormatted(displayContent)}</div>
+                </div>
+              );
+            })
+          )}
+          {sending && <div className="coach-typing">HLV AI 3D đang tra cứu số đo JSON và tổng hợp câu trả lời...</div>}
         </div>
       )}
-
-      <div ref={listRef} className="coach-chat-list">
-        {loading ? (
-          <div className="coach-typing">Đang tải nhận xét từ HLV AI 3D...</div>
-        ) : messages.length === 0 && !sending ? (
-          <div className="coach-typing">Chọn 1 gợi ý bên dưới hoặc đặt câu hỏi để HLV AI phân tích.</div>
-        ) : (
-          messages.map((msg) => {
-            const displayContent =
-              msg.id === streamingId ? msg.content.slice(0, streamLen) + "▌" : msg.content;
-            return (
-              <div key={msg.id} className={`coach-bubble ${msg.role}`}>
-                <div className="coach-bubble-meta">
-                  <b>{msg.role === "assistant" ? "HLV AI Agent" : "Bạn"}</b>
-                  {msg.role === "assistant" && <span>{providerLabel(msg.provider)}</span>}
-                </div>
-                {msg.role === "assistant" && msg.tool_trace && msg.tool_trace.length > 0 && (
-                  <details className="coach-trace-box">
-                    <summary>
-                      ⚡ Agent đã gọi {msg.tool_trace.length} công cụ ({msg.tool_trace.map((t) => t.tool).join(", ")})
-                    </summary>
-                    <ul>
-                      {msg.tool_trace.map((t, tIdx) => (
-                        <li key={tIdx}>
-                          <code>{t.tool}</code>
-                          <span>{t.summary}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-                <div className="coach-bubble-body">{renderFormatted(displayContent)}</div>
-              </div>
-            );
-          })
-        )}
-        {sending && <div className="coach-typing">HLV AI 3D đang đọc số đo JSON và tổng hợp phản hồi...</div>}
-      </div>
 
       {quickPrompts.length > 0 && (
         <div className="coach-quick-row">
@@ -400,7 +465,7 @@ export function CoachChatPanel({ analysisId, onSeekRep }: Props) {
         <input
           type="text"
           className="text-input"
-          placeholder="Hỏi HLV AI (VD: Rep nào tốt nhất?)..."
+          placeholder="Hỏi HLV AI (VD: Vì sao rep này bị cảnh báo?)..."
           value={input}
           disabled={sending}
           onChange={(e) => setInput(e.target.value)}
