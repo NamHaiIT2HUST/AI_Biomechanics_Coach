@@ -957,6 +957,11 @@ html{scroll-behavior:smooth}
 .app-top-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .app-icon-btn{width:34px;height:34px;border-radius:9px;border:1px solid var(--app-border);background:var(--app-surface);color:var(--app-muted);display:grid;place-items:center}
 .app-icon-btn:hover{color:var(--app-ink);border-color:rgba(216,243,112,.4)}
+.app-lang-btn{height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--app-border);background:var(--app-surface);color:var(--app-muted);display:inline-flex;align-items:center;gap:4px;font:700 11.5px Manrope,sans-serif;letter-spacing:.04em;transition:border-color .18s,color .18s,transform .16s}
+.app-lang-btn:hover{border-color:rgba(216,243,112,.4);color:var(--app-ink)}
+.app-lang-btn:active{transform:scale(.96)}
+.app-lang-btn i{font-style:normal;opacity:.38}
+.app-lang-btn span.on{color:var(--app-accent);font-weight:800}
 
 .app-canvas-v2{width:100%;max-width:1320px;margin:0 auto;padding:24px clamp(18px,3vw,36px) 48px}
 .v2-page-stack{display:grid;gap:18px}

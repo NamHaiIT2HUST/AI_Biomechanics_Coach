@@ -6,13 +6,22 @@ import { useEffect, useState, type ReactNode } from "react";
 import { BrandLogo } from "./BrandLogo";
 import { fetchCurrentUser, fitnessLevelLabels, logoutUser, type User } from "../lib/auth";
 
+export type AppLang = "vi" | "en";
+
 type AppShellProps = {
   breadcrumb: string;
-  topActions?: ReactNode;
+  breadcrumbEn?: string;
+  topActions?: ReactNode | ((lang: AppLang) => ReactNode);
   contentClassName?: string;
   requireAdmin?: boolean;
   userOnly?: boolean;
-  children: (ctx: { user: User; setUser: (u: User) => void }) => ReactNode;
+  children: (ctx: { user: User; setUser: (u: User) => void; lang: AppLang }) => ReactNode;
+};
+
+const LEVEL_EN: Record<string, string> = {
+  beginner: "Beginner",
+  intermediate: "Intermediate",
+  advanced: "Advanced",
 };
 
 type NavItem = {
@@ -58,6 +67,7 @@ const ICONS = {
 
 export function AppShell({
   breadcrumb,
+  breadcrumbEn,
   topActions,
   contentClassName,
   requireAdmin = false,
@@ -69,11 +79,14 @@ export function AppShell({
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(true);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [lang, setLang] = useState<AppLang>("vi");
 
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("biomechanics:theme");
       if (saved === "light" || saved === "dark") setTheme(saved);
+      const savedLang = window.localStorage.getItem("biomechanics:lang");
+      if (savedLang === "vi" || savedLang === "en") setLang(savedLang);
     } catch {}
   }, []);
 
@@ -111,16 +124,28 @@ export function AppShell({
     });
   }
 
+  function toggleLang() {
+    setLang((prev) => {
+      const next: AppLang = prev === "vi" ? "en" : "vi";
+      try {
+        window.localStorage.setItem("biomechanics:lang", next);
+      } catch {}
+      return next;
+    });
+  }
+
   async function handleLogout() {
     await logoutUser();
     router.push("/");
   }
 
+  const isEn = lang === "en";
+
   if (checking || !user) {
     return (
       <div className="app-loading-dark">
         <div className="spinner-ring" />
-        <p>Đang xác thực...</p>
+        <p>{isEn ? "Authenticating..." : "Đang xác thực..."}</p>
       </div>
     );
   }
@@ -130,15 +155,15 @@ export function AppShell({
       ? [
           {
             href: "/admin",
-            label: "Quản trị học viên",
-            sub: "Thống kê ẩn danh · Zero PII",
-            short: "Quản trị",
+            label: isEn ? "Athlete Monitor" : "Quản trị học viên",
+            sub: isEn ? "Anonymized stats · Zero PII" : "Thống kê ẩn danh · Zero PII",
+            short: isEn ? "Admin" : "Quản trị",
             icon: ICONS.admin,
           },
           {
             href: "/studio",
-            label: "Studio thử nghiệm",
-            sub: "Kiểm thử video & HLV AI",
+            label: isEn ? "Test Studio" : "Studio thử nghiệm",
+            sub: isEn ? "Video & AI Coach sandbox" : "Kiểm thử video & HLV AI",
             short: "Studio",
             icon: ICONS.studio,
           },
@@ -146,23 +171,23 @@ export function AppShell({
       : [
           {
             href: "/dashboard",
-            label: "Tổng quan",
-            sub: "Tiến độ & lịch sử tập",
-            short: "Tổng quan",
+            label: isEn ? "Overview" : "Tổng quan",
+            sub: isEn ? "Progress & session history" : "Tiến độ & lịch sử tập",
+            short: isEn ? "Overview" : "Tổng quan",
             icon: ICONS.dashboard,
           },
           {
             href: "/studio",
-            label: "Phân tích video",
-            sub: "Tải clip · Khung xương & AI",
-            short: "Phân tích",
+            label: isEn ? "Video Analysis" : "Phân tích video",
+            sub: isEn ? "Upload clip · Overlay & AI" : "Tải clip · Khung xương & AI",
+            short: isEn ? "Analyze" : "Phân tích",
             icon: ICONS.studio,
           },
           {
             href: "/live",
-            label: "Gương tập Live",
-            sub: "Webcam thời gian thực",
-            short: "Gương Live",
+            label: isEn ? "Live Mirror" : "Gương tập Live",
+            sub: isEn ? "Real-time webcam coach" : "Webcam thời gian thực",
+            short: isEn ? "Live" : "Gương Live",
             icon: ICONS.live,
             badge: "live",
           },
@@ -184,12 +209,22 @@ export function AppShell({
           <BrandLogo size={36} />
           <div>
             <strong className="app-brand-name">BIOMECHANICS</strong>
-            <small className="app-brand-sub">{user.role === "admin" ? "QUẢN TRỊ HỆ THỐNG" : "HLV CƠ SINH HỌC AI"}</small>
+            <small className="app-brand-sub">
+              {user.role === "admin"
+                ? isEn
+                  ? "ADMIN CONSOLE"
+                  : "QUẢN TRỊ HỆ THỐNG"
+                : isEn
+                ? "AI BIOMECHANICS COACH"
+                : "HLV CƠ SINH HỌC AI"}
+            </small>
           </div>
         </Link>
 
-        <div className="app-nav-group-label">{user.role === "admin" ? "ĐIỀU HÀNH" : "KHÔNG GIAN TẬP"}</div>
-        <nav className="app-nav-v2" aria-label="Điều hướng chính">
+        <div className="app-nav-group-label">
+          {user.role === "admin" ? (isEn ? "ADMINISTRATION" : "ĐIỀU HÀNH") : isEn ? "WORKSPACE" : "KHÔNG GIAN TẬP"}
+        </div>
+        <nav className="app-nav-v2" aria-label={isEn ? "Primary navigation" : "Điều hướng chính"}>
           {activeIdx >= 0 && (
             <span
               className="app-nav-slider-v2"
@@ -220,23 +255,37 @@ export function AppShell({
             <div className="app-scope-top">
               <span className="app-scope-dot" aria-hidden="true" />
               <strong>Squat · v1.0</strong>
-              <span className="app-scope-pill">Cục bộ</span>
+              <span className="app-scope-pill">{isEn ? "Local" : "Cục bộ"}</span>
             </div>
-            <p>MediaPipe 33 khớp · Tối ưu góc quay ngang 90°</p>
+            <p>{isEn ? "MediaPipe 33 joints · Best at 90° side view" : "MediaPipe 33 khớp · Tối ưu góc quay ngang 90°"}</p>
           </div>
 
           <Link href="/" className="app-nav-link-v2 quiet">
             <span className="app-nav-ico">{ICONS.home}</span>
-            <span>Trang giới thiệu</span>
+            <span>{isEn ? "Landing Page" : "Trang giới thiệu"}</span>
           </Link>
 
           <div className="app-user-pill">
             <div className="app-avatar-v2">{initials || "U"}</div>
             <div className="app-user-info">
               <strong>{user.full_name}</strong>
-              <small>{user.role === "admin" ? "Quản trị viên" : fitnessLevelLabels[user.fitness_level]}</small>
+              <small>
+                {user.role === "admin"
+                  ? isEn
+                    ? "Administrator"
+                    : "Quản trị viên"
+                  : isEn
+                  ? LEVEL_EN[user.fitness_level] || user.fitness_level
+                  : fitnessLevelLabels[user.fitness_level]}
+              </small>
             </div>
-            <button type="button" className="app-logout-icon" onClick={handleLogout} title="Đăng xuất" aria-label="Đăng xuất">
+            <button
+              type="button"
+              className="app-logout-icon"
+              onClick={handleLogout}
+              title={isEn ? "Sign out" : "Đăng xuất"}
+              aria-label={isEn ? "Sign out" : "Đăng xuất"}
+            >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
                 <polyline points="16 17 21 12 16 7" />
@@ -250,18 +299,29 @@ export function AppShell({
       <div className="app-main-col">
         <header className="app-topbar-v2">
           <div className="app-crumb">
-            <span>{user.role === "admin" ? "QUẢN TRỊ" : "LUYỆN TẬP"}</span>
+            <span>{user.role === "admin" ? (isEn ? "ADMIN" : "QUẢN TRỊ") : isEn ? "WORKSPACE" : "LUYỆN TẬP"}</span>
             <i>/</i>
-            <b>{breadcrumb}</b>
+            <b>{isEn && breadcrumbEn ? breadcrumbEn : breadcrumb}</b>
           </div>
           <div className="app-top-right">
-            {topActions}
+            {typeof topActions === "function" ? topActions(lang) : topActions}
+            <button
+              type="button"
+              className="app-lang-btn"
+              onClick={toggleLang}
+              title={isEn ? "Chuyển sang Tiếng Việt" : "Switch to English"}
+              aria-label={isEn ? "Switch language" : "Chuyển đổi ngôn ngữ"}
+            >
+              <span className={lang === "vi" ? "on" : ""}>VI</span>
+              <i>/</i>
+              <span className={lang === "en" ? "on" : ""}>EN</span>
+            </button>
             <button
               type="button"
               className="app-icon-btn"
               onClick={toggleTheme}
-              title={theme === "dark" ? "Chế độ sáng" : "Chế độ tối"}
-              aria-label="Chuyển chế độ sáng tối"
+              title={theme === "dark" ? (isEn ? "Light mode" : "Chế độ sáng") : isEn ? "Dark mode" : "Chế độ tối"}
+              aria-label={isEn ? "Toggle color theme" : "Chuyển chế độ sáng tối"}
             >
               {theme === "dark" ? (
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -279,7 +339,7 @@ export function AppShell({
 
         <main className={`app-canvas-v2 ${contentClassName || ""}`}>
           <div key={pathname} className="page-enter">
-            {children({ user, setUser })}
+            {children({ user, setUser, lang })}
           </div>
         </main>
       </div>

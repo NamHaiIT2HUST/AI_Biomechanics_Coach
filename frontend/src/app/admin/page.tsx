@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AppShell } from "../../components/AppShell";
+import { AppShell, type AppLang } from "../../components/AppShell";
 import { FormScoreRing } from "../../components/FormScoreRing";
 import { apiFetch, fitnessLevelLabels, type FitnessLevel } from "../../lib/auth";
 
@@ -62,10 +62,22 @@ type AdminConfig = {
   };
 };
 
-const statusLabel: Record<AnonUserRow["progress_status"], string> = {
+const statusLabelVi: Record<AnonUserRow["progress_status"], string> = {
   on_track: "Ổn định",
   needs_attention: "Cần chú ý",
   no_activity: "Chưa tập",
+};
+
+const statusLabelEn: Record<AnonUserRow["progress_status"], string> = {
+  on_track: "On track",
+  needs_attention: "Needs attention",
+  no_activity: "No activity",
+};
+
+const levelEn: Record<FitnessLevel, string> = {
+  beginner: "Beginner",
+  intermediate: "Intermediate",
+  advanced: "Advanced",
 };
 
 function fmtDate(iso: string | null): string {
@@ -77,7 +89,9 @@ function fmtDate(iso: string | null): string {
   }
 }
 
-function AdminContent() {
+function AdminContent({ lang }: { lang: AppLang }) {
+  const isEn = lang === "en";
+  const statusLabel = isEn ? statusLabelEn : statusLabelVi;
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<AdminUserDetail | null>(null);
@@ -148,15 +162,15 @@ function AdminContent() {
     <div className="v2-page-stack">
       <div className="v2-page-head">
         <div>
-          <h1>Quản trị học viên</h1>
-          <p>Theo dõi tiến độ tổng thể — ẩn toàn bộ thông tin cá nhân &amp; video gốc.</p>
+          <h1>{isEn ? "Athlete Monitor" : "Quản trị học viên"}</h1>
+          <p>{isEn ? "Track overall progress — all personal identifiers & raw videos are hidden." : "Theo dõi tiến độ tổng thể — ẩn toàn bộ thông tin cá nhân & video gốc."}</p>
         </div>
         <div className="v2-head-actions">
           <button type="button" className="app-btn-ghost" onClick={toggleConfig}>
-            {showConfig ? "Đóng cấu hình" : "Cấu hình ngưỡng"}
+            {showConfig ? (isEn ? "Close Config" : "Đóng cấu hình") : isEn ? "Threshold Config" : "Cấu hình ngưỡng"}
           </button>
           <span className="v2-privacy-chip" title={overview?.privacy_notice}>
-            ● Chế độ ẩn danh (Zero PII)
+            {isEn ? "● Anonymized Mode (Zero PII)" : "● Chế độ ẩn danh (Zero PII)"}
           </span>
         </div>
       </div>
@@ -215,19 +229,19 @@ function AdminContent() {
         <>
           <div className="v2-kpi-strip">
             <div className="v2-kpi-box">
-              <span>HỌC VIÊN</span>
+              <span>{isEn ? "ATHLETES" : "HỌC VIÊN"}</span>
               <strong>{overview?.total_users ?? 0}</strong>
             </div>
             <div className="v2-kpi-box">
-              <span>BUỔI HOÀN TẤT</span>
+              <span>{isEn ? "COMPLETED" : "BUỔI HOÀN TẤT"}</span>
               <strong>{overview?.completed_sessions ?? 0}</strong>
             </div>
             <div className="v2-kpi-box">
-              <span>TỔNG REP ĐÃ ĐO</span>
+              <span>{isEn ? "TOTAL REPS" : "TỔNG REP ĐÃ ĐO"}</span>
               <strong>{overview?.total_reps ?? 0}</strong>
             </div>
             <div className="v2-kpi-box">
-              <span>CẦN CHÚ Ý</span>
+              <span>{isEn ? "NEEDS ATTENTION" : "CẦN CHÚ Ý"}</span>
               <strong className={(overview?.users_needing_attention ?? 0) > 0 ? "v2-warn-num" : ""}>
                 {overview?.users_needing_attention ?? 0}
               </strong>
@@ -238,35 +252,35 @@ function AdminContent() {
             {/* Left: Filterable Anonymized User List */}
             <section className="v2-card" style={{ display: "grid", gap: 12 }}>
               <div className="v2-card-title" style={{ marginBottom: 0 }}>
-                <span>DANH SÁCH ẨN DANH ({overview?.users.length ?? 0})</span>
+                <span>{isEn ? `ANONYMIZED LIST (${overview?.users.length ?? 0})` : `DANH SÁCH ẨN DANH (${overview?.users.length ?? 0})`}</span>
               </div>
 
               <input
                 type="text"
                 className="text-input"
                 style={{ padding: "8px 11px", fontSize: 13 }}
-                placeholder="Tìm mã học viên (VD: HV-)..."
+                placeholder={isEn ? "Search athlete code (e.g. HV-)..." : "Tìm mã học viên (VD: HV-)..."}
                 value={searchCode}
                 onChange={(e) => setSearchCode(e.target.value)}
               />
 
               <div className="v2-tab-bar" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
                 <button type="button" className={statusFilter === "all" ? "active" : ""} onClick={() => setStatusFilter("all")}>
-                  Tất cả
+                  {isEn ? "All" : "Tất cả"}
                 </button>
                 <button
                   type="button"
                   className={statusFilter === "needs_attention" ? "active" : ""}
                   onClick={() => setStatusFilter("needs_attention")}
                 >
-                  Cần chú ý
+                  {isEn ? "Attention" : "Cần chú ý"}
                 </button>
                 <button
                   type="button"
                   className={statusFilter === "on_track" ? "active" : ""}
                   onClick={() => setStatusFilter("on_track")}
                 >
-                  Ổn định
+                  {isEn ? "On track" : "Ổn định"}
                 </button>
               </div>
 
@@ -293,16 +307,16 @@ function AdminContent() {
                       </span>
                     </div>
                     <div className="v2-admin-item-sub">
-                      <span>{fitnessLevelLabels[u.fitness_level] || u.fitness_level}</span>
+                      <span>{isEn ? levelEn[u.fitness_level] || u.fitness_level : fitnessLevelLabels[u.fitness_level] || u.fitness_level}</span>
                       <span>
-                        {u.completed_sessions} buổi · {u.total_reps} rep
+                        {u.completed_sessions} {isEn ? "sessions" : "buổi"} · {u.total_reps} rep
                       </span>
                     </div>
                   </button>
                 ))}
                 {(overview?.users || []).length === 0 && (
                   <div className="bento-empty" style={{ padding: 14 }}>
-                    Không có học viên khớp bộ lọc.
+                    {isEn ? "No athletes match the current filter." : "Không có học viên khớp bộ lọc."}
                   </div>
                 )}
               </div>
@@ -317,28 +331,28 @@ function AdminContent() {
                   <div className="v2-admin-detail-head">
                     <div>
                       <div className="v2-card-title">
-                        <span>HỒ SƠ ẨN DANH</span>
+                        <span>{isEn ? "ANONYMIZED PROFILE" : "HỒ SƠ ẨN DANH"}</span>
                       </div>
                       <h2>{detail.user_code}</h2>
                       <p>
-                        {fitnessLevelLabels[detail.fitness_level] || detail.fitness_level} · Từ {detail.member_since} · Danh tính:{" "}
-                        <i>[Đã ẩn]</i>
+                        {isEn ? levelEn[detail.fitness_level] || detail.fitness_level : fitnessLevelLabels[detail.fitness_level] || detail.fitness_level} · {isEn ? "Since" : "Từ"} {detail.member_since} · {isEn ? "Identity:" : "Danh tính:"}{" "}
+                        <i>{isEn ? "[Hidden]" : "[Đã ẩn]"}</i>
                       </p>
                     </div>
-                    <FormScoreRing score={detail.avg_form_score} size={88} label="ĐIỂM FORM TB" />
+                    <FormScoreRing score={detail.avg_form_score} size={88} label={isEn ? "AVG FORM SCORE" : "ĐIỂM FORM TB"} />
                   </div>
 
                   <div className="v2-mini-kpis" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
                     <div>
-                      <span>GÓC GỐI TB</span>
+                      <span>{isEn ? "AVG KNEE" : "GÓC GỐI TB"}</span>
                       <b>{detail.avg_knee_depth_deg != null ? `${detail.avg_knee_depth_deg}°` : "—"}</b>
                     </div>
                     <div>
-                      <span>NGẢ THÂN TB</span>
+                      <span>{isEn ? "AVG TRUNK" : "NGẢ THÂN TB"}</span>
                       <b>{detail.avg_trunk_lean_deg != null ? `${detail.avg_trunk_lean_deg}°` : "—"}</b>
                     </div>
                     <div>
-                      <span>BUỔI MỎI</span>
+                      <span>{isEn ? "FATIGUE SETS" : "BUỔI MỎI"}</span>
                       <b>{detail.fatigue_sessions}</b>
                     </div>
                   </div>
@@ -347,11 +361,11 @@ function AdminContent() {
                     <table className="v2-table">
                       <thead>
                         <tr>
-                          <th>Buổi tập</th>
-                          <th>Rep</th>
-                          <th>Gối / Thân</th>
-                          <th>Điểm</th>
-                          <th>Trạng thái</th>
+                          <th>{isEn ? "Session" : "Buổi tập"}</th>
+                          <th>{isEn ? "Reps" : "Rep"}</th>
+                          <th>{isEn ? "Knee / Trunk" : "Gối / Thân"}</th>
+                          <th>{isEn ? "Score" : "Điểm"}</th>
+                          <th>{isEn ? "Status" : "Trạng thái"}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -396,8 +410,8 @@ function AdminContent() {
 
 export default function AdminPage() {
   return (
-    <AppShell breadcrumb="Quản trị học viên" requireAdmin={true}>
-      {() => <AdminContent />}
+    <AppShell breadcrumb="Quản trị học viên" breadcrumbEn="Athlete Monitor" requireAdmin={true}>
+      {({ lang }) => <AdminContent lang={lang} />}
     </AppShell>
   );
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppShell } from "../../components/AppShell";
+import { AppShell, type AppLang } from "../../components/AppShell";
 import { apiFetch } from "../../lib/auth";
 
 type LiveRepRecord = {
@@ -48,7 +48,8 @@ function speakVi(text: string, enabled: boolean) {
   } catch {}
 }
 
-function LiveMirrorContent() {
+function LiveMirrorContent({ lang }: { lang: AppLang }) {
+  const isEn = lang === "en";
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -291,20 +292,30 @@ function LiveMirrorContent() {
     <div className="v2-page-stack">
       <div className="v2-page-head">
         <div>
-          <h1>Gương tập trực tiếp</h1>
-          <p>Xử lý 100% MediaPipe WebAssembly trên trình duyệt — không gửi hình ảnh ra ngoài.</p>
+          <h1>{isEn ? "Live Webcam Mirror" : "Gương tập trực tiếp"}</h1>
+          <p>{isEn ? "100% on-device MediaPipe WebAssembly — no webcam frames ever leave your browser." : "Xử lý 100% MediaPipe WebAssembly trên trình duyệt — không gửi hình ảnh ra ngoài."}</p>
         </div>
         <div className="v2-head-actions">
           <button type="button" className="app-btn-ghost" onClick={() => setVoiceOn((v) => !v)}>
-            Giọng nhắc: {voiceOn ? "BẬT" : "TẮT"}
+            {isEn ? `Voice Cue: ${voiceOn ? "ON" : "OFF"}` : `Giọng nhắc: ${voiceOn ? "BẬT" : "TẮT"}`}
           </button>
           {status === "running" ? (
             <button type="button" className="app-btn-primary" disabled={saving} onClick={() => stopMirror(reps.length > 0)}>
-              {saving ? "Đang lưu..." : reps.length > 0 ? `■ Kết thúc & Lưu (${reps.length} rep)` : "■ Dừng Webcam"}
+              {saving
+                ? isEn
+                  ? "Saving..."
+                  : "Đang lưu..."
+                : reps.length > 0
+                ? isEn
+                  ? `■ Finish & Save (${reps.length} reps)`
+                  : `■ Kết thúc & Lưu (${reps.length} rep)`
+                : isEn
+                ? "■ Stop Webcam"
+                : "■ Dừng Webcam"}
             </button>
           ) : (
             <button type="button" className="app-btn-primary" disabled={status === "loading"} onClick={startMirror}>
-              {status === "loading" ? "Đang tải..." : "▶ Bắt đầu Webcam"}
+              {status === "loading" ? (isEn ? "Loading..." : "Đang tải...") : isEn ? "▶ Start Webcam" : "▶ Bắt đầu Webcam"}
             </button>
           )}
         </div>
@@ -343,26 +354,26 @@ function LiveMirrorContent() {
         </div>
 
         <aside className="card studio-inspector">
-          <div className="overline">THÔNG SỐ THỜI GIAN THỰC</div>
-          <h3 style={{ marginTop: 6 }}>Theo dõi buổi tập</h3>
+          <div className="overline">{isEn ? "REAL-TIME METRICS" : "THÔNG SỐ THỜI GIAN THỰC"}</div>
+          <h3 style={{ marginTop: 6 }}>{isEn ? "Live Session Tracker" : "Theo dõi buổi tập"}</h3>
 
           <div className="inspector-metrics" style={{ marginTop: 14 }}>
             <div>
-              <span>TỔNG REP</span>
+              <span>{isEn ? "TOTAL REPS" : "TỔNG REP"}</span>
               <strong>{reps.length}</strong>
             </div>
             <div>
-              <span>GÓC GỐI SỐNG</span>
+              <span>{isEn ? "LIVE KNEE" : "GÓC GỐI SỐNG"}</span>
               <strong>{liveKnee != null ? `${liveKnee.toFixed(0)}°` : "—"}</strong>
             </div>
             <div>
-              <span>NGẢ THÂN SỐNG</span>
+              <span>{isEn ? "LIVE TRUNK" : "NGẢ THÂN SỐNG"}</span>
               <strong>{liveTrunk != null ? `${liveTrunk.toFixed(0)}°` : "—"}</strong>
             </div>
           </div>
 
           <div className="live-summary-pill">
-            Đạt độ sâu tham chiếu (≤ 102°): <b>{goodReps}/{reps.length}</b> rep
+            {isEn ? "Target depth met (≤ 102°):" : "Đạt độ sâu tham chiếu (≤ 102°):"} <b>{goodReps}/{reps.length}</b> rep
           </div>
 
           <div className="live-rep-list">
@@ -394,8 +405,8 @@ function LiveMirrorContent() {
 
 export default function LivePage() {
   return (
-    <AppShell breadcrumb="Gương Live" userOnly={true}>
-      {() => <LiveMirrorContent />}
+    <AppShell breadcrumb="Gương tập Live" breadcrumbEn="Live Mirror" userOnly={true}>
+      {({ lang }) => <LiveMirrorContent lang={lang} />}
     </AppShell>
   );
 }

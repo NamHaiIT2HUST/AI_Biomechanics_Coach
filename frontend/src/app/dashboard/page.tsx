@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AppShell } from "../../components/AppShell";
+import { AppShell, type AppLang } from "../../components/AppShell";
 import { FormScoreRing } from "../../components/FormScoreRing";
 import { OnboardingGuideModal } from "../../components/OnboardingGuideModal";
 import {
@@ -51,11 +51,24 @@ type DashboardSummary = {
   recent_trend: TrendPoint[];
 };
 
-const statusLabel: Record<AnalysisItem["status"], string> = {
+const statusLabelVi: Record<AnalysisItem["status"], string> = {
   queued: "Chờ xử lý",
   processing: "Đang xử lý",
   completed: "Hoàn tất",
   failed: "Lỗi",
+};
+
+const statusLabelEn: Record<AnalysisItem["status"], string> = {
+  queued: "Queued",
+  processing: "Processing",
+  completed: "Completed",
+  failed: "Failed",
+};
+
+const levelEn: Record<FitnessLevel, string> = {
+  beginner: "Beginner",
+  intermediate: "Intermediate",
+  advanced: "Advanced",
 };
 
 function fmtDate(iso: string): string {
@@ -232,7 +245,9 @@ function CleanTrendChart({ points, onSelect }: { points: TrendPoint[]; onSelect:
   );
 }
 
-function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) => void }) {
+function DashboardContent({ user, setUser, lang }: { user: User; setUser: (u: User) => void; lang: AppLang }) {
+  const isEn = lang === "en";
+  const statusLabel = isEn ? statusLabelEn : statusLabelVi;
   const router = useRouter();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [items, setItems] = useState<AnalysisItem[]>([]);
@@ -343,21 +358,21 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
       {/* Compact 1-line Page Header */}
       <div className="v2-page-head">
         <div>
-          <h1>Xin chào, {user.full_name}</h1>
+          <h1>{isEn ? `Welcome, ${user.full_name}` : `Xin chào, ${user.full_name}`}</h1>
           <p>
-            {fitnessLevelLabels[user.fitness_level]}
+            {isEn ? levelEn[user.fitness_level] : fitnessLevelLabels[user.fitness_level]}
             {user.height_cm ? ` · ${user.height_cm} cm` : ""}
           </p>
         </div>
         <div className="v2-head-actions">
           <button type="button" className="app-btn-ghost" onClick={() => setShowOnboarding(true)}>
-            ? Hướng dẫn
+            {isEn ? "? Guide" : "? Hướng dẫn"}
           </button>
           <button type="button" className="app-btn-ghost" onClick={() => setEditingProfile((v) => !v)}>
-            {editingProfile ? "Đóng hồ sơ" : "Hồ sơ"}
+            {editingProfile ? (isEn ? "Close Profile" : "Đóng hồ sơ") : isEn ? "Profile" : "Hồ sơ"}
           </button>
           <Link href="/studio" className="app-btn-primary">
-            + Phân tích video
+            {isEn ? "+ Analyze Video" : "+ Phân tích video"}
           </Link>
         </div>
       </div>
@@ -456,24 +471,24 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
           <div className="v2-bento-top">
             <section className="v2-card v2-score-bento">
               <div className="v2-card-title">
-                <span>CHỈ SỐ TỔNG QUAN</span>
+                <span>{isEn ? "OVERVIEW METRICS" : "CHỈ SỐ TỔNG QUAN"}</span>
               </div>
-              <FormScoreRing score={summary?.avg_form_score ?? null} size={104} label="ĐIỂM FORM TB" />
+              <FormScoreRing score={summary?.avg_form_score ?? null} size={104} label={isEn ? "AVG FORM SCORE" : "ĐIỂM FORM TB"} />
               <div className="v2-mini-kpis">
                 <div>
-                  <span>BUỔI TẬP</span>
+                  <span>{isEn ? "SESSIONS" : "BUỔI TẬP"}</span>
                   <b>{summary?.completed_sessions ?? 0}</b>
                 </div>
                 <div>
-                  <span>TỔNG REP</span>
+                  <span>{isEn ? "TOTAL REPS" : "TỔNG REP"}</span>
                   <b>{summary?.total_reps ?? 0}</b>
                 </div>
                 <div>
-                  <span>GÓC GỐI TB</span>
+                  <span>{isEn ? "AVG KNEE" : "GÓC GỐI TB"}</span>
                   <b>{summary?.avg_knee_depth_deg != null ? `${summary.avg_knee_depth_deg}°` : "—"}</b>
                 </div>
                 <div>
-                  <span>NGẢ THÂN TB</span>
+                  <span>{isEn ? "AVG TRUNK" : "NGẢ THÂN TB"}</span>
                   <b>{summary?.avg_trunk_lean_deg != null ? `${summary.avg_trunk_lean_deg}°` : "—"}</b>
                 </div>
               </div>
@@ -481,8 +496,8 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
 
             <section className="v2-card">
               <div className="v2-card-title">
-                <span>XU HƯỚNG TIẾN BỘ</span>
-                <small>Nhấn vào điểm để mở Studio</small>
+                <span>{isEn ? "PROGRESS TREND" : "XU HƯỚNG TIẾN BỘ"}</span>
+                <small>{isEn ? "Click a point to open Studio" : "Nhấn vào điểm để mở Studio"}</small>
               </div>
               <CleanTrendChart
                 points={summary?.recent_trend || []}
@@ -494,17 +509,17 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
           {/* Clean 5-Column History Table */}
           <section className="v2-card">
             <div className="v2-card-title" style={{ marginBottom: 12 }}>
-              <span>LỊCH SỬ GẦN ĐÂY ({items.length})</span>
+              <span>{isEn ? `RECENT SESSIONS (${items.length})` : `LỊCH SỬ GẦN ĐÂY (${items.length})`}</span>
               <Link href="/live" className="v2-inline-link">
-                Hoặc tập ngay với Gương Live →
+                {isEn ? "Or train with Live Mirror →" : "Hoặc tập ngay với Gương Live →"}
               </Link>
             </div>
 
             {items.length === 0 ? (
               <div className="bento-empty">
-                <p>Chưa có buổi tập nào. Tải video Squat lên Studio để bắt đầu.</p>
+                <p>{isEn ? "No sessions yet. Upload a Squat video in Studio to begin." : "Chưa có buổi tập nào. Tải video Squat lên Studio để bắt đầu."}</p>
                 <Link href="/studio" className="app-btn-primary">
-                  Mở Studio
+                  {isEn ? "Open Studio" : "Mở Studio"}
                 </Link>
               </div>
             ) : (
@@ -512,12 +527,12 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
                 <table className="v2-table">
                   <thead>
                     <tr>
-                      <th>Buổi tập</th>
-                      <th>Rep</th>
-                      <th>Điểm</th>
-                      <th>Gối / Thân</th>
-                      <th>Trạng thái</th>
-                      <th style={{ textAlign: "right" }}>Thao tác</th>
+                      <th>{isEn ? "Session" : "Buổi tập"}</th>
+                      <th>{isEn ? "Reps" : "Rep"}</th>
+                      <th>{isEn ? "Score" : "Điểm"}</th>
+                      <th>{isEn ? "Knee / Trunk" : "Gối / Thân"}</th>
+                      <th>{isEn ? "Status" : "Trạng thái"}</th>
+                      <th style={{ textAlign: "right" }}>{isEn ? "Actions" : "Thao tác"}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -546,13 +561,13 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
                         </td>
                         <td>
                           <span className={`v2-pill ${item.fatigue_indicator ? "warn" : item.status === "completed" ? "ok" : "muted"}`}>
-                            {item.fatigue_indicator ? "Mỏi cuối set" : statusLabel[item.status]}
+                            {item.fatigue_indicator ? (isEn ? "Late fatigue" : "Mỏi cuối set") : statusLabel[item.status]}
                           </span>
                         </td>
                         <td style={{ textAlign: "right" }}>
                           <div className="v2-row-actions">
                             <Link href={`/studio?id=${item.id}`} className="v2-act-open">
-                              Mở Studio
+                              {isEn ? "Open Studio" : "Mở Studio"}
                             </Link>
                             {confirmDeleteId === item.id ? (
                               <span className="confirm-del-group">
@@ -562,14 +577,14 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
                                   disabled={deletingId === item.id}
                                   onClick={() => handleDelete(item.id)}
                                 >
-                                  {deletingId === item.id ? "Đang xóa..." : "Xác nhận"}
+                                  {deletingId === item.id ? (isEn ? "Deleting..." : "Đang xóa...") : isEn ? "Confirm" : "Xác nhận"}
                                 </button>
                                 <button
                                   type="button"
                                   className="v2-act-open"
                                   onClick={() => setConfirmDeleteId(null)}
                                 >
-                                  Hủy
+                                  {isEn ? "Cancel" : "Hủy"}
                                 </button>
                               </span>
                             ) : (
@@ -579,7 +594,7 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
                                 disabled={deletingId === item.id || item.status === "queued" || item.status === "processing"}
                                 onClick={() => setConfirmDeleteId(item.id)}
                               >
-                                Xóa
+                                {isEn ? "Delete" : "Xóa"}
                               </button>
                             )}
                           </div>
@@ -599,8 +614,8 @@ function DashboardContent({ user, setUser }: { user: User; setUser: (u: User) =>
 
 export default function DashboardPage() {
   return (
-    <AppShell breadcrumb="Tổng quan" userOnly={true}>
-      {({ user, setUser }) => <DashboardContent user={user} setUser={setUser} />}
+    <AppShell breadcrumb="Tổng quan" breadcrumbEn="Overview" userOnly={true}>
+      {({ user, setUser, lang }) => <DashboardContent user={user} setUser={setUser} lang={lang} />}
     </AppShell>
   );
 }

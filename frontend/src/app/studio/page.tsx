@@ -521,61 +521,67 @@ function StudioInner() {
   const beginnerSummary = result ? buildBeginnerSummary(result) : null;
   const sessionScore = job?.form_score ?? null;
 
-  const topActions = inStudio ? (
-    <>
-      <div className="mode-toggle" role="group" aria-label="Chế độ hiển thị">
-        <button
-          type="button"
-          className={uiMode === "beginner" ? "active" : ""}
-          onClick={() => setUiMode("beginner")}
-        >
-          Dễ hiểu
-        </button>
-        <button
-          type="button"
-          className={uiMode === "expert" ? "active" : ""}
-          onClick={() => setUiMode("expert")}
-        >
-          Chuyên sâu
-        </button>
-      </div>
-      <button type="button" className="top-btn" onClick={startNewAnalysis}>
-        + Video mới
-      </button>
-      <button type="button" className="top-btn" onClick={downloadResult}>
-        Tải JSON
-      </button>
-      {confirmDelete ? (
-        <span className="confirm-del-group">
-          <button type="button" className="top-btn danger" disabled={deleting} onClick={deleteJob}>
-            {deleting ? "Đang xóa..." : "Xác nhận xóa?"}
+  const topActions = (lang: "vi" | "en") =>
+    inStudio ? (
+      <>
+        <div className="mode-toggle" role="group" aria-label={lang === "en" ? "Display mode" : "Chế độ hiển thị"}>
+          <button
+            type="button"
+            className={uiMode === "beginner" ? "active" : ""}
+            onClick={() => setUiMode("beginner")}
+          >
+            {lang === "en" ? "Simple" : "Dễ hiểu"}
           </button>
-          <button type="button" className="top-btn" disabled={deleting} onClick={() => setConfirmDelete(false)}>
-            Hủy
+          <button
+            type="button"
+            className={uiMode === "expert" ? "active" : ""}
+            onClick={() => setUiMode("expert")}
+          >
+            {lang === "en" ? "Expert" : "Chuyên sâu"}
           </button>
-        </span>
-      ) : (
-        <button type="button" className="top-btn danger" disabled={deleting} onClick={() => setConfirmDelete(true)}>
-          Xóa
+        </div>
+        <button type="button" className="top-btn" onClick={startNewAnalysis}>
+          {lang === "en" ? "+ New Video" : "+ Video mới"}
         </button>
-      )}
-    </>
-  ) : null;
+        <button type="button" className="top-btn" onClick={downloadResult}>
+          {lang === "en" ? "Export JSON" : "Tải JSON"}
+        </button>
+        {confirmDelete ? (
+          <span className="confirm-del-group">
+            <button type="button" className="top-btn danger" disabled={deleting} onClick={deleteJob}>
+              {deleting ? (lang === "en" ? "Deleting..." : "Đang xóa...") : lang === "en" ? "Confirm delete?" : "Xác nhận xóa?"}
+            </button>
+            <button type="button" className="top-btn" disabled={deleting} onClick={() => setConfirmDelete(false)}>
+              {lang === "en" ? "Cancel" : "Hủy"}
+            </button>
+          </span>
+        ) : (
+          <button type="button" className="top-btn danger" disabled={deleting} onClick={() => setConfirmDelete(true)}>
+            {lang === "en" ? "Delete" : "Xóa"}
+          </button>
+        )}
+      </>
+    ) : null;
 
   return (
     <AppShell
-      breadcrumb={inStudio ? "BIOMECHANICS STUDIO" : "TẢI VIDEO PHÂN TÍCH"}
+      breadcrumb={inStudio ? "PHÂN TÍCH VIDEO" : "TẢI VIDEO PHÂN TÍCH"}
+      breadcrumbEn={inStudio ? "VIDEO STUDIO" : "UPLOAD VIDEO"}
       topActions={topActions}
       contentClassName={inStudio ? "content-studio" : ""}
     >
-      {() => (
+      {({ lang }) => (
         <>
           {!inStudio ? (
             <div className="v2-page-stack">
               <div className="v2-page-head">
                 <div>
-                  <h1>Phân tích video</h1>
-                  <p>Tải video Squat MP4/MOV để chấm điểm Form, vẽ khung xương và hỏi HLV AI.</p>
+                  <h1>{lang === "en" ? "Video Analysis" : "Phân tích video"}</h1>
+                  <p>
+                    {lang === "en"
+                      ? "Upload a Squat MP4/MOV video for Form Score, skeleton overlay, and 3D AI Coach feedback."
+                      : "Tải video Squat MP4/MOV để chấm điểm Form, vẽ khung xương và hỏi HLV AI."}
+                  </p>
                 </div>
               </div>
 
