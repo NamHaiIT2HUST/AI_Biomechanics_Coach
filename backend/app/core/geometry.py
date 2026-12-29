@@ -4,7 +4,7 @@ Cung cấp các hàm đo góc giải phẫu cơ thể học (góc gối, góc h�
 độ dốc các phân đoạn cơ thể, khoảng cách tương đối và tự động phát hiện bên thuận quan sát.
 """
 
-from typing import Union, Dict, Any, List, Optional, Tuple
+from typing import Union, Dict, Any, List, Tuple
 import numpy as np
 
 PointLike = Union[np.ndarray, List[float], Tuple[float, ...], Dict[str, Any]]

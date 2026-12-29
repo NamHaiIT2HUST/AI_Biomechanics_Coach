@@ -489,9 +489,9 @@ def delete_analysis(analysis_id: UUID, request: Request):
     _check_access(row, request)
     try:
         outcome = store.delete_terminal(str(analysis_id))
-    except (OSError, ValueError):
+    except (OSError, ValueError) as exc:
         logger.exception('Could not delete analysis %s', analysis_id)
-        raise HTTPException(status_code=503, detail='Could not remove analysis video; try again after closing it.')
+        raise HTTPException(status_code=503, detail='Could not remove analysis video; try again after closing it.') from exc
     if outcome == 'not_found':
         raise HTTPException(status_code=404, detail='Analysis not found.')
     if outcome == 'busy':

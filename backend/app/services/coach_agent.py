@@ -9,7 +9,7 @@ import urllib.request
 from typing import Any
 
 from app.config import settings
-from app.core.coach_kb import build_context_quick_prompts, select_kb_entry
+from app.core.coach_kb import select_kb_entry
 from app.services.coach_tools import (
     CoachToolRuntime,
     get_gemini_tools_schema,
@@ -501,7 +501,6 @@ def build_structured_brief(result: dict[str, Any] | None) -> dict[str, Any]:
     """Build a deterministic, fact-checked Coach Brief backed by Mini-RAG drills and exact Rep timestamps."""
     res = result or {}
     reps = res.get("reps") or []
-    summary = res.get("session_summary") or {}
     coverage = res.get("coverage") or {}
     video = res.get("video") or {}
     warnings = [w for w in (res.get("warnings") or []) if w]

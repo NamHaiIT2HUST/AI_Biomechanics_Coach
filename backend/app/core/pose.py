@@ -5,7 +5,7 @@ import math
 import numpy as np
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 
 import mediapipe as mp
 from mediapipe.tasks import python
@@ -114,7 +114,6 @@ class PoseEngine:
             raise ValueError("Video metadata has invalid FPS or dimensions")
         width, height = int(raw_width), int(raw_height)
         total_frames = int(raw_total)
-        duration_s = total_frames / fps
 
         options = vision.PoseLandmarkerOptions(
             base_options=self.base_options,
@@ -240,7 +239,7 @@ class PoseEngine:
                 cv2.line(img_copy, points[start_idx], points[end_idx], color_bones, thickness, cv2.LINE_AA)
 
         # Vẽ các điểm khớp
-        for idx, (px, py) in points.items():
+        for px, py in points.values():
             cv2.circle(img_copy, (px, py), radius, color_joints, -1, cv2.LINE_AA)
             cv2.circle(img_copy, (px, py), radius + 1, (0, 140, 255), 1, cv2.LINE_AA)
 

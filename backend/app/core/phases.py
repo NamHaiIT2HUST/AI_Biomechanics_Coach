@@ -130,10 +130,10 @@ def segment_squat_reps(
                         lo -= 1
                     while hi < i and knee[hi + 1] <= knee[bottom] + pause_tolerance_deg:
                         hi += 1
-                    def maximum(arr):
+                    def maximum(arr, _start=start, _end=i + 1):
                         if arr is None:
                             return None
-                        segment = arr[start:i + 1]
+                        segment = arr[_start:_end]
                         valid = segment[np.isfinite(segment)]
                         return float(np.max(valid)) if len(valid) else None
                     at_bottom = None if trunk is None or not np.isfinite(trunk[bottom]) else float(trunk[bottom])
