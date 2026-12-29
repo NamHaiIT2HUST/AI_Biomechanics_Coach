@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrandLogo } from "./BrandLogo";
+import { UserProfileModal } from "./UserProfileModal";
 import { fetchCurrentUser, fitnessLevelLabels, logoutUser, type User } from "../lib/auth";
 
 export type AppLang = "vi" | "en";
@@ -15,7 +16,12 @@ type AppShellProps = {
   contentClassName?: string;
   requireAdmin?: boolean;
   userOnly?: boolean;
-  children: (ctx: { user: User; setUser: (u: User) => void; lang: AppLang }) => ReactNode;
+  children: (ctx: {
+    user: User;
+    setUser: (u: User) => void;
+    lang: AppLang;
+    openProfileModal: () => void;
+  }) => ReactNode;
 };
 
 const LEVEL_EN: Record<string, string> = {
@@ -80,6 +86,7 @@ export function AppShell({
   const [checking, setChecking] = useState(true);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [lang, setLang] = useState<AppLang>("vi");
+  const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -266,19 +273,35 @@ export function AppShell({
           </Link>
 
           <div className="app-user-pill">
-            <div className="app-avatar-v2">{initials || "U"}</div>
-            <div className="app-user-info">
-              <strong>{user.full_name}</strong>
-              <small>
-                {user.role === "admin"
-                  ? isEn
-                    ? "Administrator"
-                    : "Quản trị viên"
-                  : isEn
-                  ? LEVEL_EN[user.fitness_level] || user.fitness_level
-                  : fitnessLevelLabels[user.fitness_level]}
-              </small>
-            </div>
+            <button
+              type="button"
+              className="app-user-trigger"
+              onClick={() => setProfileOpen(true)}
+              title={isEn ? "View & edit personal profile" : "Xem & chỉnh sửa hồ sơ cá nhân"}
+            >
+              <div className="app-avatar-v2">{initials || "U"}</div>
+              <div className="app-user-info">
+                <span className="app-user-name-row">
+                  <strong>{user.full_name}</strong>
+                  <em className="app-user-edit-chip">{isEn ? "Profile" : "Hồ sơ"}</em>
+                </span>
+                <small>
+                  {user.role === "admin"
+                    ? isEn
+                      ? "Administrator"
+                      : "Quản trị viên"
+                    : [
+                        isEn
+                          ? LEVEL_EN[user.fitness_level] || user.fitness_level
+                          : fitnessLevelLabels[user.fitness_level],
+                        user.height_cm ? `${user.height_cm}cm` : null,
+                        user.weight_kg ? `${user.weight_kg}kg` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                </small>
+              </div>
+            </button>
             <button
               type="button"
               className="app-logout-icon"
@@ -339,10 +362,19 @@ export function AppShell({
 
         <main className={`app-canvas-v2 ${contentClassName || ""}`}>
           <div key={pathname} className="page-enter">
-            {children({ user, setUser, lang })}
+            {children({ user, setUser, lang, openProfileModal: () => setProfileOpen(true) })}
           </div>
         </main>
       </div>
+
+      <UserProfileModal
+        open={(user.role === "user" && !user.profile_completed) || profileOpen}
+        mode={user.role === "user" && !user.profile_completed ? "setup" : "edit"}
+        lang={lang}
+        user={user}
+        onSaved={(updated) => setUser(updated)}
+        onClose={() => setProfileOpen(false)}
+      />
 
       <nav className="app-mobile-nav" aria-label="Điều hướng di động">
         {navItems.map((item) => (

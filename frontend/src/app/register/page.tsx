@@ -4,15 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandLogo } from "../../components/BrandLogo";
-import { fetchCurrentUser, registerUser, type FitnessLevel } from "../../lib/auth";
+import { fetchCurrentUser, registerUser } from "../../lib/auth";
 
 export default function RegisterPage() {
   const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [heightCm, setHeightCm] = useState("");
-  const [fitnessLevel, setFitnessLevel] = useState<FitnessLevel>("beginner");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -36,13 +34,10 @@ export default function RegisterPage() {
     }
     setSubmitting(true);
     try {
-      const parsedHeight = heightCm.trim() ? Number(heightCm) : null;
       await registerUser({
         email,
         password,
         full_name: fullName,
-        height_cm: parsedHeight && Number.isFinite(parsedHeight) ? parsedHeight : null,
-        fitness_level: fitnessLevel,
       });
       router.push("/dashboard");
     } catch (err) {
@@ -61,12 +56,12 @@ export default function RegisterPage() {
             <BrandLogo size={42} />
           </Link>
           <h1>Tạo tài khoản</h1>
-          <p>Lưu lịch sử phân tích và theo dõi tiến bộ cá nhân.</p>
+          <p>Bước 1/2 · Tạo tài khoản đăng nhập, sau đó thiết lập hồ sơ thể chất cá nhân.</p>
         </div>
 
         <form onSubmit={onSubmit} className="auth-v2-form">
           <div className="auth-v2-field">
-            <label htmlFor="reg-name">Họ và tên</label>
+            <label htmlFor="reg-name">Tên hiển thị / Họ và tên</label>
             <input
               id="reg-name"
               type="text"
@@ -104,32 +99,8 @@ export default function RegisterPage() {
             />
           </div>
 
-          <div className="auth-v2-row2">
-            <div className="auth-v2-field">
-              <label htmlFor="reg-height">Chiều cao (cm)</label>
-              <input
-                id="reg-height"
-                type="number"
-                min={100}
-                max={250}
-                step="0.5"
-                placeholder="170"
-                value={heightCm}
-                onChange={(e) => setHeightCm(e.target.value)}
-              />
-            </div>
-            <div className="auth-v2-field">
-              <label htmlFor="reg-level">Trình độ</label>
-              <select
-                id="reg-level"
-                value={fitnessLevel}
-                onChange={(e) => setFitnessLevel(e.target.value as FitnessLevel)}
-              >
-                <option value="beginner">Người mới</option>
-                <option value="intermediate">Trung cấp</option>
-                <option value="advanced">Nâng cao</option>
-              </select>
-            </div>
+          <div className="auth-v2-step-hint">
+            <span>✦ Bước tiếp theo:</span> Hoàn thiện chiều cao, cân nặng, trình độ &amp; mục tiêu tập luyện để AI chuẩn hóa đánh giá.
           </div>
 
           {error && (
@@ -139,7 +110,7 @@ export default function RegisterPage() {
           )}
 
           <button type="submit" className="auth-v2-submit" disabled={submitting}>
-            {submitting ? "Đang tạo..." : "Tạo tài khoản →"}
+            {submitting ? "Đang khởi tạo..." : "Tiếp tục hoàn thiện hồ sơ →"}
           </button>
         </form>
 

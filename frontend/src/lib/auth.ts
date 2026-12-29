@@ -2,6 +2,7 @@ export const API = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:80
 const TOKEN_KEY = "biomechanics:auth-token";
 
 export type FitnessLevel = "beginner" | "intermediate" | "advanced";
+export type TrainingGoal = "technique" | "strength" | "mobility" | "hypertrophy";
 
 export type UserRole = "user" | "admin";
 
@@ -10,7 +11,11 @@ export type User = {
   email: string;
   full_name: string;
   height_cm: number | null;
+  weight_kg: number | null;
   fitness_level: FitnessLevel;
+  training_goal: TrainingGoal;
+  injury_notes: string | null;
+  profile_completed: boolean;
   role: UserRole;
   created_at: string;
 };
@@ -25,6 +30,26 @@ export const fitnessLevelLabels: Record<FitnessLevel, string> = {
   beginner: "Người mới",
   intermediate: "Trung cấp",
   advanced: "Nâng cao",
+};
+
+export const fitnessLevelLabelsEn: Record<FitnessLevel, string> = {
+  beginner: "Beginner",
+  intermediate: "Intermediate",
+  advanced: "Advanced",
+};
+
+export const trainingGoalLabels: Record<TrainingGoal, string> = {
+  technique: "Chuẩn hóa kỹ thuật",
+  strength: "Tăng sức mạnh",
+  mobility: "Linh hoạt khớp",
+  hypertrophy: "Phát triển cơ bắp",
+};
+
+export const trainingGoalLabelsEn: Record<TrainingGoal, string> = {
+  technique: "Form & Technique",
+  strength: "Max Strength",
+  mobility: "Joint Mobility",
+  hypertrophy: "Muscle Hypertrophy",
 };
 
 export function getStoredToken(): string | null {
@@ -107,7 +132,10 @@ export async function registerUser(payload: {
   password: string;
   full_name: string;
   height_cm?: number | null;
+  weight_kg?: number | null;
   fitness_level?: FitnessLevel;
+  training_goal?: TrainingGoal;
+  injury_notes?: string | null;
 }): Promise<AuthResponse> {
   const res = await fetch(`${API}/api/v1/auth/register`, {
     method: "POST",
@@ -123,7 +151,11 @@ export async function registerUser(payload: {
 export async function updateProfile(payload: {
   full_name?: string;
   height_cm?: number | null;
+  weight_kg?: number | null;
   fitness_level?: FitnessLevel;
+  training_goal?: TrainingGoal;
+  injury_notes?: string | null;
+  profile_completed?: boolean;
 }): Promise<User> {
   const res = await apiFetch("/api/v1/auth/me", {
     method: "PATCH",

@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell, type AppLang } from "../../components/AppShell";
 import { FormScoreRing } from "../../components/FormScoreRing";
 import { OnboardingGuideModal } from "../../components/OnboardingGuideModal";
 import {
   apiFetch,
-  changePassword,
   fitnessLevelLabels,
+  fitnessLevelLabelsEn,
+  trainingGoalLabels,
+  trainingGoalLabelsEn,
   updateProfile,
-  type FitnessLevel,
   type User,
 } from "../../lib/auth";
 
@@ -20,12 +21,16 @@ type AnalysisItem = {
   status: "queued" | "processing" | "completed" | "failed";
   created_at: string;
   camera_view: string;
+  exercise_id?: string;
+  source_type?: "video" | "live";
   original_filename: string | null;
   detected_rep_count: number;
+  duration_s?: number | null;
   form_score?: number | null;
   mean_knee_depth_deg: number | null;
   mean_trunk_lean_deg: number | null;
   smoothness_avg: number | null;
+  findings_count?: number;
   fatigue_indicator: boolean;
 };
 
@@ -37,6 +42,8 @@ type TrendPoint = {
   form_score?: number | null;
   mean_knee_depth_deg: number | null;
   mean_trunk_lean_deg: number | null;
+  smoothness_avg?: number | null;
+  fatigue_indicator?: boolean;
 };
 
 type DashboardSummary = {
@@ -65,15 +72,90 @@ const statusLabelEn: Record<AnalysisItem["status"], string> = {
   failed: "Failed",
 };
 
-const levelEn: Record<FitnessLevel, string> = {
-  beginner: "Beginner",
-  intermediate: "Intermediate",
-  advanced: "Advanced",
-};
+const VI_WEEKDAYS = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+const VI_WEEKDAYS_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+const EN_WEEKDAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-function fmtDate(iso: string): string {
+function localDateKey(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function formatFullDayHeading(dateKey: string, isEn: boolean): {
+  full: string;
+  weekdayShort: string;
+  dayNum: string;
+  monthLabel: string;
+  relativeTag: string | null;
+} {
+  const [yStr, mStr, dStr] = dateKey.split("-");
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const day = Number(dStr);
+  const dateObj = new Date(y, (m || 1) - 1, day || 1);
+
+  const now = new Date();
+  const todayKey = localDateKey(now.toISOString());
+  const yest = new Date(now);
+  yest.setDate(now.getDate() - 1);
+  const yestKey = localDateKey(yest.toISOString());
+
+  let relativeTag: string | null = null;
+  if (dateKey === todayKey) relativeTag = isEn ? "Today" : "Hôm nay";
+  else if (dateKey === yestKey) relativeTag = isEn ? "Yesterday" : "Hôm qua";
+
+  if (Number.isNaN(dateObj.getTime())) {
+    return { full: dateKey, weekdayShort: "", dayNum: dStr || "", monthLabel: mStr || "", relativeTag };
+  }
+
+  const dow = dateObj.getDay();
+  if (isEn) {
+    const full = dateObj.toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+    const monthLabel = dateObj.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
+    return {
+      full,
+      weekdayShort: EN_WEEKDAYS_SHORT[dow],
+      dayNum: String(day).padStart(2, "0"),
+      monthLabel,
+      relativeTag,
+    };
+  }
+
+  return {
+    full: `${VI_WEEKDAYS[dow]}, ngày ${String(day).padStart(2, "0")} tháng ${String(m).padStart(2, "0")} năm ${y}`,
+    weekdayShort: VI_WEEKDAYS_SHORT[dow],
+    dayNum: String(day).padStart(2, "0"),
+    monthLabel: `THG ${m}`,
+    relativeTag,
+  };
+}
+
+function fmtTime(iso: string): string {
   try {
-    return new Date(iso).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "2-digit" });
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
+function fmtDate(iso: string, isEn: boolean): string {
+  try {
+    return new Date(iso).toLocaleDateString(isEn ? "en-GB" : "vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "2-digit",
+    });
   } catch {
     return iso;
   }
@@ -81,36 +163,121 @@ function fmtDate(iso: string): string {
 
 function fmtShortDate(iso: string): string {
   try {
-    return new Date(iso).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
   } catch {
     return "";
   }
 }
 
-function CleanTrendChart({ points, onSelect }: { points: TrendPoint[]; onSelect: (id: string) => void }) {
+/**
+ * Fritsch-Carlson monotone cubic Hermite spline -> SVG path.
+ * Produces smooth curves through every data point without overshoot!
+ */
+function buildMonotoneSplinePath(pts: { x: number; y: number }[]): string {
+  if (pts.length === 0) return "";
+  if (pts.length === 1) return `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+  if (pts.length === 2) {
+    const dx = (pts[1].x - pts[0].x) * 0.36;
+    return `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)} C${(pts[0].x + dx).toFixed(1)},${pts[0].y.toFixed(1)} ${(pts[1].x - dx).toFixed(1)},${pts[1].y.toFixed(1)} ${pts[1].x.toFixed(1)},${pts[1].y.toFixed(1)}`;
+  }
+
+  const n = pts.length;
+  const dxs: number[] = [];
+  const dys: number[] = [];
+  const ms: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const dx = Math.max(1e-3, pts[i + 1].x - pts[i].x);
+    const dy = pts[i + 1].y - pts[i].y;
+    dxs.push(dx);
+    dys.push(dy);
+    ms.push(dy / dx);
+  }
+
+  const c1s: number[] = [ms[0]];
+  for (let i = 0; i < dxs.length - 1; i++) {
+    const m = ms[i];
+    const mNext = ms[i + 1];
+    if (m * mNext <= 0) {
+      c1s.push(0);
+    } else {
+      const dx = dxs[i];
+      const dxNext = dxs[i + 1];
+      const common = dx + dxNext;
+      c1s.push((3 * common) / ((common + dxNext) / m + (common + dx) / mNext));
+    }
+  }
+  c1s.push(ms[ms.length - 1]);
+
+  let d = `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < c1s.length - 1; i++) {
+    const p0 = pts[i];
+    const p1 = pts[i + 1];
+    const dx = dxs[i] / 3;
+    const cp1x = p0.x + dx;
+    const cp1y = p0.y + c1s[i] * dx;
+    const cp2x = p1.x - dx;
+    const cp2y = p1.y - c1s[i + 1] * dx;
+    d += ` C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p1.x.toFixed(1)},${p1.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+function ProgressTrendChart({
+  points,
+  lang,
+  onSelect,
+}: {
+  points: TrendPoint[];
+  lang: AppLang;
+  onSelect: (id: string) => void;
+}) {
+  const isEn = lang === "en";
+  const [chartMode, setChartMode] = useState<"angles" | "score">("angles");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const valid = points.filter((p) => p.mean_knee_depth_deg != null || p.mean_trunk_lean_deg != null);
+
+  const valid = points.filter(
+    (p) => p.mean_knee_depth_deg != null || p.mean_trunk_lean_deg != null || p.form_score != null,
+  );
+
   if (valid.length === 0) {
     return (
       <div className="bento-empty">
-        <p>Chưa có buổi tập hoàn tất để vẽ xu hướng.</p>
+        <p>{isEn ? "No completed workouts yet to plot your progress curve." : "Chưa có buổi tập hoàn tất để vẽ đồ thị xu hướng."}</p>
         <Link href="/studio" className="app-btn-primary">
-          Phân tích video đầu tiên →
+          {isEn ? "Analyze first video →" : "Phân tích video đầu tiên →"}
         </Link>
       </div>
     );
   }
 
-  const W = 560;
-  const H = 192;
-  const pad = { l: 38, r: 18, t: 16, b: 30 };
+  const first = valid[0];
+  const latest = valid[valid.length - 1];
+  const scoreDelta =
+    valid.length >= 2 && latest.form_score != null && first.form_score != null
+      ? latest.form_score - first.form_score
+      : null;
+  const kneeDelta =
+    valid.length >= 2 && latest.mean_knee_depth_deg != null && first.mean_knee_depth_deg != null
+      ? round1(latest.mean_knee_depth_deg - first.mean_knee_depth_deg)
+      : null;
+
+  const W = 580;
+  const H = 208;
+  // Inner horizontal margin prevents first/last X labels or dots from clipping!
+  const pad = { l: 42, r: 24, t: 18, b: 34 };
+  const innerX = 26;
   const plotW = W - pad.l - pad.r;
+  const usableW = plotW - innerX * 2;
   const plotH = H - pad.t - pad.b;
   const baseY = pad.t + plotH;
-  const yMin = 15;
-  const yMax = 135;
 
-  const xFor = (idx: number) => (valid.length === 1 ? pad.l + plotW / 2 : pad.l + (idx / (valid.length - 1)) * plotW);
+  const yMin = chartMode === "score" ? 30 : 15;
+  const yMax = chartMode === "score" ? 105 : 135;
+
+  const xFor = (idx: number) =>
+    valid.length === 1 ? pad.l + plotW / 2 : pad.l + innerX + (idx / (valid.length - 1)) * usableW;
   const yFor = (val: number) => {
     const clamped = Math.max(yMin, Math.min(yMax, val));
     return pad.t + plotH - ((clamped - yMin) / (yMax - yMin)) * plotH;
@@ -122,9 +289,14 @@ function CleanTrendChart({ points, onSelect }: { points: TrendPoint[]; onSelect:
   const trunkCoords = valid
     .map((p, idx) => (p.mean_trunk_lean_deg != null ? { x: xFor(idx), y: yFor(p.mean_trunk_lean_deg), idx, p } : null))
     .filter((v): v is { x: number; y: number; idx: number; p: TrendPoint } => v !== null);
+  const scoreCoords = valid
+    .map((p, idx) => (p.form_score != null ? { x: xFor(idx), y: yFor(p.form_score), idx, p } : null))
+    .filter((v): v is { x: number; y: number; idx: number; p: TrendPoint } => v !== null);
 
-  const kneePath = kneeCoords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
-  const trunkPath = trunkCoords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+  const kneePath = buildMonotoneSplinePath(kneeCoords);
+  const trunkPath = buildMonotoneSplinePath(trunkCoords);
+  const scorePath = buildMonotoneSplinePath(scoreCoords);
+
   const kneeArea =
     kneeCoords.length > 1
       ? `${kneePath} L${kneeCoords[kneeCoords.length - 1].x.toFixed(1)},${baseY.toFixed(1)} L${kneeCoords[0].x.toFixed(1)},${baseY.toFixed(1)} Z`
@@ -133,122 +305,426 @@ function CleanTrendChart({ points, onSelect }: { points: TrendPoint[]; onSelect:
     trunkCoords.length > 1
       ? `${trunkPath} L${trunkCoords[trunkCoords.length - 1].x.toFixed(1)},${baseY.toFixed(1)} L${trunkCoords[0].x.toFixed(1)},${baseY.toFixed(1)} Z`
       : "";
+  const scoreArea =
+    scoreCoords.length > 1
+      ? `${scorePath} L${scoreCoords[scoreCoords.length - 1].x.toFixed(1)},${baseY.toFixed(1)} L${scoreCoords[0].x.toFixed(1)},${baseY.toFixed(1)} Z`
+      : "";
 
   const hovered = hoverIdx != null ? valid[hoverIdx] : null;
-  const hoverPct = hoverIdx != null ? Math.min(82, Math.max(14, (xFor(hoverIdx) / W) * 100)) : 50;
+  const hoverXPct = hoverIdx != null ? Math.min(82, Math.max(18, (xFor(hoverIdx) / W) * 100)) : 50;
 
   return (
-    <div className="trend-v2 evil-chart-host">
-      <div className="trend-v2-legend">
-        <span><i style={{ background: "var(--chart-knee, #d8f370)" }} /> Góc gối (°)</span>
-        <span><i style={{ background: "var(--chart-trunk, #38bdf8)" }} /> Ngả thân (°)</span>
+    <div className="trend-v3 evil-chart-host">
+      {/* Top toolbar: Delta pills + Mode Switcher */}
+      <div className="trend-v3-bar">
+        <div className="trend-v3-deltas">
+          {latest.form_score != null && (
+            <span className="trend-delta-chip">
+              <small>{isEn ? "Latest Score" : "Điểm gần nhất"}</small>
+              <strong>{latest.form_score}/100</strong>
+              {scoreDelta != null && scoreDelta !== 0 && (
+                <em className={scoreDelta > 0 ? "up" : "warn"}>
+                  {scoreDelta > 0 ? `+${scoreDelta}` : scoreDelta}
+                </em>
+              )}
+            </span>
+          )}
+          {latest.mean_knee_depth_deg != null && (
+            <span className="trend-delta-chip">
+              <small>{isEn ? "Latest Depth" : "Gối gần nhất"}</small>
+              <strong>{latest.mean_knee_depth_deg}°</strong>
+              {kneeDelta != null && Math.abs(kneeDelta) >= 0.5 && (
+                <em className={kneeDelta <= 0 ? "up" : "warn"}>
+                  {kneeDelta > 0 ? `+${kneeDelta}°` : `${kneeDelta}°`}
+                </em>
+              )}
+            </span>
+          )}
+        </div>
+
+        <div className="trend-mode-pills" role="tablist">
+          <button
+            type="button"
+            className={chartMode === "angles" ? "active" : ""}
+            onClick={() => setChartMode("angles")}
+          >
+            {isEn ? "Joint Angles (°)" : "Động học (°)"}
+          </button>
+          <button
+            type="button"
+            className={chartMode === "score" ? "active" : ""}
+            onClick={() => setChartMode("score")}
+          >
+            {isEn ? "Form Score" : "Điểm Form"}
+          </button>
+        </div>
       </div>
+
+      {/* Legend */}
+      <div className="trend-v2-legend">
+        {chartMode === "angles" ? (
+          <>
+            <span>
+              <i style={{ background: "var(--chart-knee, #d8f370)" }} />
+              {isEn ? "Bottom Knee Angle (target ≤ 100°)" : "Góc gối đáy (chuẩn ≤ 100°)"}
+            </span>
+            <span>
+              <i style={{ background: "var(--chart-trunk, #38bdf8)" }} />
+              {isEn ? "Trunk Lean (target ≤ 45°)" : "Độ ngả thân (chuẩn ≤ 45°)"}
+            </span>
+          </>
+        ) : (
+          <>
+            <span>
+              <i style={{ background: "#34d399" }} />
+              {isEn ? "Session Form Score (0–100)" : "Điểm Form buổi tập (0–100)"}
+            </span>
+            <span>
+              <i style={{ background: "rgba(216,243,112,.55)" }} />
+              {isEn ? "Good stability threshold (≥ 80)" : "Ngưỡng ổn định tốt (≥ 80 điểm)"}
+            </span>
+          </>
+        )}
+      </div>
+
+      {/* SVG Plot + Floating Liquid Glass Tooltip */}
       <div className="evil-svg-wrap">
         {hovered && (
-          <div className="evil-tooltip" style={{ left: `${hoverPct}%` }} aria-hidden="true">
+          <div className="evil-tooltip trend-v3-tooltip" style={{ left: `${hoverXPct}%` }}>
             <span className="evil-tt-time">
               {fmtShortDate(hovered.created_at)} · {hovered.rep_count} rep
-              {hovered.form_score != null ? ` · ${hovered.form_score}/100` : ""}
             </span>
-            <div>
-              <i className="dot-knee" /> Gối: <b>{hovered.mean_knee_depth_deg != null ? `${hovered.mean_knee_depth_deg}°` : "—"}</b>
-            </div>
-            <div>
-              <i className="dot-trunk" /> Thân: <b>{hovered.mean_trunk_lean_deg != null ? `${hovered.mean_trunk_lean_deg}°` : "—"}</b>
-            </div>
+            <div className="trend-tt-file">{hovered.label}</div>
+            {hovered.form_score != null && (
+              <div>
+                <i style={{ width: 7, height: 7, borderRadius: "50%", background: "#34d399", display: "inline-block" }} />
+                {isEn ? "Score" : "Điểm Form"}: <b>{hovered.form_score}/100</b>
+              </div>
+            )}
+            {hovered.mean_knee_depth_deg != null && (
+              <div>
+                <i style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--chart-knee, #d8f370)", display: "inline-block" }} />
+                {isEn ? "Knee" : "Góc gối"}: <b>{hovered.mean_knee_depth_deg}°</b>
+              </div>
+            )}
+            {hovered.mean_trunk_lean_deg != null && (
+              <div>
+                <i style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--chart-trunk, #38bdf8)", display: "inline-block" }} />
+                {isEn ? "Trunk" : "Ngả thân"}: <b>{hovered.mean_trunk_lean_deg}°</b>
+              </div>
+            )}
+            <small className="trend-tt-cta">{isEn ? "Click point to open Studio →" : "Nhấn để mở phân tích →"}</small>
           </div>
         )}
-        <svg viewBox={`0 0 ${W} ${H}`} className="trend-v2-svg" role="img" aria-label="Xu hướng kỹ thuật">
+
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="trend-v2-svg"
+          role="img"
+          aria-label={isEn ? "Squat progress trend chart" : "Biểu đồ xu hướng tiến bộ Squat"}
+        >
           <defs>
-            <linearGradient id="trendKneeGrad" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id="dashKneeAreaV3" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="var(--chart-knee, #d8f370)" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="var(--chart-knee, #d8f370)" stopOpacity="0.01" />
+              <stop offset="78%" stopColor="var(--chart-knee, #d8f370)" stopOpacity="0.04" />
+              <stop offset="100%" stopColor="var(--chart-knee, #d8f370)" stopOpacity="0" />
             </linearGradient>
-            <linearGradient id="trendTrunkGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--chart-trunk, #38bdf8)" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="var(--chart-trunk, #38bdf8)" stopOpacity="0.01" />
+            <linearGradient id="dashTrunkAreaV3" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--chart-trunk, #38bdf8)" stopOpacity="0.24" />
+              <stop offset="80%" stopColor="var(--chart-trunk, #38bdf8)" stopOpacity="0.03" />
+              <stop offset="100%" stopColor="var(--chart-trunk, #38bdf8)" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id="dashScoreAreaV3" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#34d399" stopOpacity="0.34" />
+              <stop offset="80%" stopColor="#34d399" stopOpacity="0.04" />
+              <stop offset="100%" stopColor="#34d399" stopOpacity="0" />
             </linearGradient>
           </defs>
 
-          {[30, 65, 100].map((tick) => (
-            <g key={tick}>
-              <line
-                x1={pad.l}
-                x2={W - pad.r}
-                y1={yFor(tick)}
-                y2={yFor(tick)}
-                stroke={tick === 100 ? "rgba(216,243,112,0.35)" : "var(--chart-grid, rgba(148,179,165,0.16))"}
-                strokeDasharray={tick === 100 ? "4 4" : undefined}
-              />
-              <text x={pad.l - 8} y={yFor(tick) + 4} textAnchor="end" fontSize="10.5" fill="var(--chart-axis, currentColor)" opacity="0.72">
-                {tick}°
-              </text>
-            </g>
-          ))}
+          {/* Target optimal zone shading */}
+          {chartMode === "angles" ? (
+            <rect
+              x={pad.l}
+              y={yFor(100)}
+              width={plotW}
+              height={Math.max(0, yFor(55) - yFor(100))}
+              rx="6"
+              fill="rgba(52, 211, 153, 0.05)"
+            />
+          ) : (
+            <rect
+              x={pad.l}
+              y={yFor(100)}
+              width={plotW}
+              height={Math.max(0, yFor(80) - yFor(100))}
+              rx="6"
+              fill="rgba(52, 211, 153, 0.06)"
+            />
+          )}
 
-          {kneeArea && <path d={kneeArea} fill="url(#trendKneeGrad)" />}
-          {trunkArea && <path d={trunkArea} fill="url(#trendTrunkGrad)" />}
-          {kneePath && <path d={kneePath} fill="none" stroke="var(--chart-knee, #d8f370)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
-          {trunkPath && <path d={trunkPath} fill="none" stroke="var(--chart-trunk, #38bdf8)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />}
+          {/* Horizontal reference lines */}
+          {(chartMode === "angles" ? [100, 70, 45] : [100, 80, 60, 40]).map((deg) => {
+            const isTarget = (chartMode === "angles" && (deg === 100 || deg === 45)) || (chartMode === "score" && deg === 80);
+            return (
+              <g key={deg}>
+                <line
+                  x1={pad.l}
+                  x2={W - pad.r}
+                  y1={yFor(deg)}
+                  y2={yFor(deg)}
+                  stroke={
+                    deg === 100 && chartMode === "angles"
+                      ? "rgba(216,243,112,0.34)"
+                      : deg === 45 && chartMode === "angles"
+                      ? "rgba(56,189,248,0.28)"
+                      : isTarget
+                      ? "rgba(52,211,153,0.38)"
+                      : "currentColor"
+                  }
+                  strokeOpacity={isTarget ? 1 : 0.1}
+                  strokeDasharray={isTarget ? "4 4" : undefined}
+                />
+                <text
+                  x={pad.l - 8}
+                  y={yFor(deg) + 3.5}
+                  textAnchor="end"
+                  fontSize="10"
+                  fill="var(--chart-axis, currentColor)"
+                  opacity="0.62"
+                >
+                  {chartMode === "angles" ? `${deg}°` : deg}
+                </text>
+              </g>
+            );
+          })}
 
+          {/* Baseline axis */}
+          <line x1={pad.l} x2={W - pad.r} y1={baseY} y2={baseY} stroke="currentColor" strokeOpacity="0.14" />
+
+          {/* Active hover vertical crosshair */}
           {hoverIdx != null && (
             <line
               x1={xFor(hoverIdx)}
               x2={xFor(hoverIdx)}
               y1={pad.t}
               y2={baseY}
-              stroke="var(--app-ink, #edf7f1)"
-              strokeOpacity="0.28"
+              stroke="rgba(216,243,112,0.45)"
+              strokeWidth="1.2"
               strokeDasharray="3 3"
-              pointerEvents="none"
             />
           )}
 
-          {kneeCoords.map((c) => {
-            const active = hoverIdx === c.idx;
-            return (
-              <g
-                key={`k-${c.p.id}`}
-                style={{ cursor: "pointer" }}
-                onMouseEnter={() => setHoverIdx(c.idx)}
-                onMouseLeave={() => setHoverIdx(null)}
-                onClick={() => onSelect(c.p.id)}
-              >
-                {active && <circle cx={c.x} cy={c.y} r="10" fill="var(--chart-knee, #d8f370)" opacity="0.22" />}
-                <circle cx={c.x} cy={c.y} r={active ? "6.2" : "4.8"} fill="var(--chart-knee, #d8f370)" stroke="#081813" strokeWidth="2" />
-              </g>
-            );
-          })}
-          {trunkCoords.map((c) => {
-            const active = hoverIdx === c.idx;
-            return (
-              <g
-                key={`t-${c.p.id}`}
-                style={{ cursor: "pointer" }}
-                onMouseEnter={() => setHoverIdx(c.idx)}
-                onMouseLeave={() => setHoverIdx(null)}
-                onClick={() => onSelect(c.p.id)}
-              >
-                <circle cx={c.x} cy={c.y} r={active ? "5.4" : "4.2"} fill="var(--chart-trunk, #38bdf8)" stroke="#081813" strokeWidth="1.6" />
-              </g>
-            );
-          })}
+          {chartMode === "angles" ? (
+            <>
+              {kneeArea && <path d={kneeArea} fill="url(#dashKneeAreaV3)" />}
+              {trunkArea && <path d={trunkArea} fill="url(#dashTrunkAreaV3)" />}
+              {kneePath && (
+                <path
+                  d={kneePath}
+                  fill="none"
+                  stroke="var(--chart-knee, #d8f370)"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
+              {trunkPath && (
+                <path
+                  d={trunkPath}
+                  fill="none"
+                  stroke="var(--chart-trunk, #38bdf8)"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
 
-          {valid.map((p, idx) => (
-            <text key={`x-${p.id}`} x={xFor(idx)} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--chart-axis, currentColor)" opacity="0.72">
-              {fmtShortDate(p.created_at) || `#${idx + 1}`}
-            </text>
-          ))}
+              {kneeCoords.map((c) => {
+                const active = hoverIdx === c.idx;
+                return (
+                  <g
+                    key={`k-${c.p.id}`}
+                    style={{ cursor: "pointer" }}
+                    onMouseEnter={() => setHoverIdx(c.idx)}
+                    onMouseLeave={() => setHoverIdx(null)}
+                    onClick={() => onSelect(c.p.id)}
+                  >
+                    <circle cx={c.x} cy={c.y} r="13" fill="transparent" />
+                    {(active || valid.length === 1) && (
+                      <circle cx={c.x} cy={c.y} r="9.5" fill="var(--chart-knee, #d8f370)" opacity="0.22" />
+                    )}
+                    <circle
+                      cx={c.x}
+                      cy={c.y}
+                      r={active ? "5.6" : "4.3"}
+                      fill="var(--chart-knee, #d8f370)"
+                      stroke="#081813"
+                      strokeWidth="1.8"
+                    />
+                  </g>
+                );
+              })}
+
+              {trunkCoords.map((c) => {
+                const active = hoverIdx === c.idx;
+                return (
+                  <g
+                    key={`t-${c.p.id}`}
+                    style={{ cursor: "pointer" }}
+                    onMouseEnter={() => setHoverIdx(c.idx)}
+                    onMouseLeave={() => setHoverIdx(null)}
+                    onClick={() => onSelect(c.p.id)}
+                  >
+                    <circle cx={c.x} cy={c.y} r="13" fill="transparent" />
+                    {(active || valid.length === 1) && (
+                      <circle cx={c.x} cy={c.y} r="9" fill="var(--chart-trunk, #38bdf8)" opacity="0.22" />
+                    )}
+                    <circle
+                      cx={c.x}
+                      cy={c.y}
+                      r={active ? "5.2" : "4"}
+                      fill="var(--chart-trunk, #38bdf8)"
+                      stroke="#081813"
+                      strokeWidth="1.8"
+                    />
+                  </g>
+                );
+              })}
+            </>
+          ) : (
+            <>
+              {scoreArea && <path d={scoreArea} fill="url(#dashScoreAreaV3)" />}
+              {scorePath && (
+                <path
+                  d={scorePath}
+                  fill="none"
+                  stroke="#34d399"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
+              {scoreCoords.map((c) => {
+                const active = hoverIdx === c.idx;
+                return (
+                  <g
+                    key={`s-${c.p.id}`}
+                    style={{ cursor: "pointer" }}
+                    onMouseEnter={() => setHoverIdx(c.idx)}
+                    onMouseLeave={() => setHoverIdx(null)}
+                    onClick={() => onSelect(c.p.id)}
+                  >
+                    <circle cx={c.x} cy={c.y} r="13" fill="transparent" />
+                    {(active || valid.length === 1) && (
+                      <circle cx={c.x} cy={c.y} r="10" fill="#34d399" opacity="0.24" />
+                    )}
+                    <circle
+                      cx={c.x}
+                      cy={c.y}
+                      r={active ? "5.8" : "4.5"}
+                      fill="#34d399"
+                      stroke="#081813"
+                      strokeWidth="1.8"
+                    />
+                  </g>
+                );
+              })}
+            </>
+          )}
+
+          {/* X-axis session date labels — centered safely inside innerX */}
+          {valid.map((p, idx) => {
+            const showLabel = valid.length <= 7 || idx === 0 || idx === valid.length - 1 || idx % 2 === 0;
+            if (!showLabel) return null;
+            return (
+              <text
+                key={`x-${p.id}`}
+                x={xFor(idx)}
+                y={H - 10}
+                textAnchor="middle"
+                fontSize="10.5"
+                fontWeight={hoverIdx === idx ? "800" : "600"}
+                fill={hoverIdx === idx ? "var(--app-accent)" : "var(--chart-axis, currentColor)"}
+                opacity={hoverIdx === idx ? "1" : "0.72"}
+              >
+                {fmtShortDate(p.created_at) || `#${idx + 1}`}
+              </text>
+            );
+          })}
         </svg>
       </div>
     </div>
   );
 }
 
-function DashboardContent({ user, setUser, lang }: { user: User; setUser: (u: User) => void; lang: AppLang }) {
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+type DayGroup = {
+  dateKey: string;
+  sessions: AnalysisItem[];
+  completedCount: number;
+  videoCount: number;
+  liveCount: number;
+  totalReps: number;
+  totalDurationS: number;
+  avgScore: number | null;
+  bestKnee: number | null;
+  avgTrunk: number | null;
+  hasFatigue: boolean;
+};
+
+function groupSessionsByDay(items: AnalysisItem[]): DayGroup[] {
+  const map = new Map<string, AnalysisItem[]>();
+  for (const item of items) {
+    const key = localDateKey(item.created_at);
+    const arr = map.get(key);
+    if (arr) arr.push(item);
+    else map.set(key, [item]);
+  }
+
+  const groups: DayGroup[] = [];
+  for (const [dateKey, sessions] of map.entries()) {
+    const completed = sessions.filter((s) => s.status === "completed");
+    const scores = completed.map((s) => s.form_score).filter((v): v is number => v != null);
+    const knees = completed.map((s) => s.mean_knee_depth_deg).filter((v): v is number => v != null);
+    const trunks = completed.map((s) => s.mean_trunk_lean_deg).filter((v): v is number => v != null);
+    const durs = sessions.map((s) => s.duration_s).filter((v): v is number => v != null && v > 0);
+
+    groups.push({
+      dateKey,
+      sessions,
+      completedCount: completed.length,
+      videoCount: sessions.filter((s) => (s.source_type || "video") === "video").length,
+      liveCount: sessions.filter((s) => s.source_type === "live").length,
+      totalReps: completed.reduce((acc, s) => acc + (s.detected_rep_count || 0), 0),
+      totalDurationS: round1(durs.reduce((a, b) => a + b, 0)),
+      avgScore: scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null,
+      bestKnee: knees.length ? round1(Math.min(...knees)) : null,
+      avgTrunk: trunks.length ? round1(trunks.reduce((a, b) => a + b, 0) / trunks.length) : null,
+      hasFatigue: completed.some((s) => s.fatigue_indicator),
+    });
+  }
+
+  return groups.sort((a, b) => (a.dateKey < b.dateKey ? 1 : a.dateKey > b.dateKey ? -1 : 0));
+}
+
+function DashboardContent({
+  user,
+  setUser,
+  lang,
+  openProfileModal,
+}: {
+  user: User;
+  setUser: (u: User) => void;
+  lang: AppLang;
+  openProfileModal: () => void;
+}) {
   const isEn = lang === "en";
   const statusLabel = isEn ? statusLabelEn : statusLabelVi;
   const router = useRouter();
+
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [items, setItems] = useState<AnalysisItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -257,27 +733,38 @@ function DashboardContent({ user, setUser, lang }: { user: User; setUser: (u: Us
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
 
-  const [editingProfile, setEditingProfile] = useState(false);
-  const [fullName, setFullName] = useState(user.full_name);
-  const [heightCm, setHeightCm] = useState(user.height_cm != null ? String(user.height_cm) : "");
-  const [fitnessLevel, setFitnessLevel] = useState<FitnessLevel>(user.fitness_level);
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [curPw, setCurPw] = useState("");
-  const [newPw, setNewPw] = useState("");
-  const [pwNotice, setPwNotice] = useState<string | null>(null);
-  const [savingPw, setSavingPw] = useState(false);
+  // Quick inline height & weight editor right under greeting
+  const [quickBodyOpen, setQuickBodyOpen] = useState(false);
+  const [quickH, setQuickH] = useState(user.height_cm != null ? String(user.height_cm) : "");
+  const [quickW, setQuickW] = useState(user.weight_kg != null ? String(user.weight_kg) : "");
+  const [savingBody, setSavingBody] = useState(false);
+
+  // Smart Daily Training Log state
+  const [logView, setLogView] = useState<"daily" | "table">("daily");
+  const [selectedDayFilter, setSelectedDayFilter] = useState<string | null>(null);
+  const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setQuickH(user.height_cm != null ? String(user.height_cm) : "");
+    setQuickW(user.weight_kg != null ? String(user.weight_kg) : "");
+  }, [user.height_cm, user.weight_kg]);
 
   const loadData = useCallback(async () => {
     setError(null);
     try {
       const [sumRes, listRes] = await Promise.all([
         apiFetch("/api/v1/dashboard/summary"),
-        apiFetch("/api/v1/analyses?limit=30"),
+        apiFetch("/api/v1/analyses?limit=60"),
       ]);
       if (!sumRes.ok || !listRes.ok) throw new Error("Không thể tải dữ liệu từ máy chủ.");
       setSummary((await sumRes.json()) as DashboardSummary);
       const listData = (await listRes.json()) as { items: AnalysisItem[] };
-      setItems(listData.items || []);
+      const fetched = listData.items || [];
+      setItems(fetched);
+      if (fetched.length > 0) {
+        const newestDay = localDateKey(fetched[0].created_at);
+        setExpandedDays((prev) => (Object.keys(prev).length === 0 ? { [newestDay]: true } : prev));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
     } finally {
@@ -291,11 +778,12 @@ function DashboardContent({ user, setUser, lang }: { user: User; setUser: (u: Us
 
   useEffect(() => {
     if (loading || typeof window === "undefined") return;
+    if (!user.profile_completed) return; // Wait until required profile modal is finished
     const key = `bmc_onboarded_${user.id}`;
     if (!window.localStorage.getItem(key) && (summary?.total_sessions ?? 0) === 0) {
       setShowOnboarding(true);
     }
-  }, [loading, summary?.total_sessions, user.id]);
+  }, [loading, summary?.total_sessions, user.id, user.profile_completed]);
 
   function closeOnboarding() {
     setShowOnboarding(false);
@@ -304,12 +792,40 @@ function DashboardContent({ user, setUser, lang }: { user: User; setUser: (u: Us
     }
   }
 
+  async function handleSaveQuickBody(e: React.FormEvent) {
+    e.preventDefault();
+    const hVal = quickH.trim() ? Number(quickH) : null;
+    const wVal = quickW.trim() ? Number(quickW) : null;
+    if (hVal != null && (!Number.isFinite(hVal) || hVal < 100 || hVal > 250)) {
+      setError(isEn ? "Height must be 100–250 cm." : "Chiều cao cần nằm trong khoảng 100 – 250 cm.");
+      return;
+    }
+    if (wVal != null && (!Number.isFinite(wVal) || wVal < 25 || wVal > 300)) {
+      setError(isEn ? "Weight must be 25–300 kg." : "Cân nặng cần nằm trong khoảng 25 – 300 kg.");
+      return;
+    }
+    setSavingBody(true);
+    setError(null);
+    try {
+      const updated = await updateProfile({
+        height_cm: hVal,
+        weight_kg: wVal,
+      });
+      setUser(updated);
+      setQuickBodyOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể cập nhật chỉ số cơ thể.");
+    } finally {
+      setSavingBody(false);
+    }
+  }
+
   async function handleDelete(id: string) {
     setConfirmDeleteId(null);
     setDeletingId(id);
     try {
       const res = await apiFetch(`/api/v1/analyses/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Không thể xóa phiên này.");
+      if (!res.ok) throw new Error(isEn ? "Could not delete session." : "Không thể xóa phiên này.");
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Lỗi xóa phiên.");
@@ -318,115 +834,160 @@ function DashboardContent({ user, setUser, lang }: { user: User; setUser: (u: Us
     }
   }
 
-  async function handleChangePassword(e: React.FormEvent) {
-    e.preventDefault();
-    setPwNotice(null);
-    setSavingPw(true);
-    try {
-      await changePassword(curPw, newPw);
-      setCurPw("");
-      setNewPw("");
-      setPwNotice("Đã đổi mật khẩu thành công.");
-    } catch (err) {
-      setPwNotice(err instanceof Error ? err.message : "Không thể đổi mật khẩu.");
-    } finally {
-      setSavingPw(false);
+  const dayGroups = useMemo(() => groupSessionsByDay(items), [items]);
+  const visibleDayGroups = useMemo(
+    () => (selectedDayFilter ? dayGroups.filter((g) => g.dateKey === selectedDayFilter) : dayGroups),
+    [dayGroups, selectedDayFilter],
+  );
+
+  const bmiValue =
+    user.height_cm && user.weight_kg && user.height_cm >= 100
+      ? (user.weight_kg / Math.pow(user.height_cm / 100, 2)).toFixed(1)
+      : null;
+
+  function toggleDay(dateKey: string) {
+    setExpandedDays((prev) => ({ ...prev, [dateKey]: !prev[dateKey] }));
+  }
+
+  function selectDatePill(dateKey: string) {
+    if (selectedDayFilter === dateKey) {
+      setSelectedDayFilter(null);
+    } else {
+      setSelectedDayFilter(dateKey);
+      setExpandedDays((prev) => ({ ...prev, [dateKey]: true }));
     }
   }
 
-  async function handleSaveProfile(e: React.FormEvent) {
-    e.preventDefault();
-    setSavingProfile(true);
-    try {
-      const parsedHeight = heightCm.trim() ? Number(heightCm) : null;
-      const updated = await updateProfile({
-        full_name: fullName,
-        height_cm: parsedHeight && Number.isFinite(parsedHeight) ? parsedHeight : null,
-        fitness_level: fitnessLevel,
-      });
-      setUser(updated);
-      setEditingProfile(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể lưu hồ sơ.");
-    } finally {
-      setSavingProfile(false);
-    }
-  }
+  const levelText = isEn ? fitnessLevelLabelsEn[user.fitness_level] : fitnessLevelLabels[user.fitness_level];
+  const goalText = isEn
+    ? trainingGoalLabelsEn[user.training_goal || "technique"]
+    : trainingGoalLabels[user.training_goal || "technique"];
 
   return (
     <div className="v2-page-stack">
-      {/* Compact 1-line Page Header */}
-      <div className="v2-page-head">
-        <div>
-          <h1>{isEn ? `Welcome, ${user.full_name}` : `Xin chào, ${user.full_name}`}</h1>
-          <p>
-            {isEn ? levelEn[user.fitness_level] : fitnessLevelLabels[user.fitness_level]}
-            {user.height_cm ? ` · ${user.height_cm} cm` : ""}
-          </p>
+      {/* Greeting + Physical Metrics Strip */}
+      <div className="v2-hero-card v2-card">
+        <div className="v2-page-head">
+          <div>
+            <h1>{isEn ? `Welcome, ${user.full_name}` : `Xin chào, ${user.full_name}`}</h1>
+            <p className="v2-hero-sub">
+              <span>{levelText}</span>
+              <i>·</i>
+              <span>
+                {isEn ? "Goal:" : "Mục tiêu:"} <b>{goalText}</b>
+              </span>
+              {user.injury_notes && (
+                <>
+                  <i>·</i>
+                  <span className="v2-note-tag">{user.injury_notes}</span>
+                </>
+              )}
+            </p>
+          </div>
+          <div className="v2-head-actions">
+            <button type="button" className="app-btn-ghost" onClick={() => setShowOnboarding(true)}>
+              {isEn ? "? Filming Guide" : "? Hướng dẫn"}
+            </button>
+            <Link href="/live" className="app-btn-ghost">
+              {isEn ? "Live Mirror" : "Gương Live"}
+            </Link>
+            <Link href="/studio" className="app-btn-primary">
+              {isEn ? "+ Analyze Video" : "+ Phân tích video"}
+            </Link>
+          </div>
         </div>
-        <div className="v2-head-actions">
-          <button type="button" className="app-btn-ghost" onClick={() => setShowOnboarding(true)}>
-            {isEn ? "? Guide" : "? Hướng dẫn"}
+
+        {/* Physical Metrics Chips (Height, Current Weight, BMI + Inline Quick Edit) */}
+        <div className="body-metrics-strip">
+          <button
+            type="button"
+            className={`body-metric-pill ${!user.height_cm ? "missing" : ""}`}
+            onClick={() => setQuickBodyOpen((v) => !v)}
+            title={isEn ? "Click to edit height & weight" : "Nhấn để chỉnh sửa nhanh chiều cao & cân nặng"}
+          >
+            <span className="bm-label">{isEn ? "HEIGHT" : "CHIỀU CAO"}</span>
+            <strong>{user.height_cm != null ? `${user.height_cm} cm` : isEn ? "+ Add" : "+ Nhập"}</strong>
           </button>
-          <button type="button" className="app-btn-ghost" onClick={() => setEditingProfile((v) => !v)}>
-            {editingProfile ? (isEn ? "Close Profile" : "Đóng hồ sơ") : isEn ? "Profile" : "Hồ sơ"}
+
+          <button
+            type="button"
+            className={`body-metric-pill ${!user.weight_kg ? "missing" : ""}`}
+            onClick={() => setQuickBodyOpen((v) => !v)}
+            title={isEn ? "Click to edit height & weight" : "Nhấn để chỉnh sửa nhanh chiều cao & cân nặng"}
+          >
+            <span className="bm-label">{isEn ? "CURRENT WEIGHT" : "CÂN NẶNG HIỆN TẠI"}</span>
+            <strong>{user.weight_kg != null ? `${user.weight_kg} kg` : isEn ? "+ Add weight" : "+ Nhập cân nặng"}</strong>
           </button>
-          <Link href="/studio" className="app-btn-primary">
-            {isEn ? "+ Analyze Video" : "+ Phân tích video"}
-          </Link>
+
+          <div className="body-metric-pill static">
+            <span className="bm-label">BMI</span>
+            <strong>{bmiValue ?? "—"}</strong>
+          </div>
+
+          <div className="body-metric-actions">
+            <button type="button" className="bm-edit-btn" onClick={() => setQuickBodyOpen((v) => !v)}>
+              {quickBodyOpen
+                ? isEn
+                  ? "Close"
+                  : "Đóng"
+                : isEn
+                ? "✎ Quick update height / weight"
+                : "✎ Cập nhật chiều cao · cân nặng"}
+            </button>
+            <button type="button" className="bm-full-btn" onClick={openProfileModal}>
+              {isEn ? "Full Profile →" : "Hồ sơ đầy đủ →"}
+            </button>
+          </div>
         </div>
+
+        {quickBodyOpen && (
+          <form onSubmit={handleSaveQuickBody} className="quick-body-form panel-enter">
+            <div className="auth-v2-field">
+              <label htmlFor="qb-height">{isEn ? "Height (cm)" : "Chiều cao hiện tại (cm)"}</label>
+              <input
+                id="qb-height"
+                type="number"
+                min={100}
+                max={250}
+                step="0.5"
+                placeholder="172"
+                value={quickH}
+                onChange={(e) => setQuickH(e.target.value)}
+              />
+            </div>
+            <div className="auth-v2-field">
+              <label htmlFor="qb-weight">{isEn ? "Current weight (kg)" : "Cân nặng hiện tại (kg)"}</label>
+              <input
+                id="qb-weight"
+                type="number"
+                min={25}
+                max={300}
+                step="0.1"
+                placeholder="68.5"
+                value={quickW}
+                onChange={(e) => setQuickW(e.target.value)}
+              />
+            </div>
+            <div className="quick-body-btns">
+              <button type="submit" className="app-btn-primary" disabled={savingBody}>
+                {savingBody ? (isEn ? "Saving..." : "Đang lưu...") : isEn ? "Save" : "Lưu chỉ số"}
+              </button>
+              <button type="button" className="app-btn-ghost" onClick={() => setQuickBodyOpen(false)}>
+                {isEn ? "Cancel" : "Hủy"}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       <OnboardingGuideModal userName={user.full_name} open={showOnboarding} onClose={closeOnboarding} />
-
-      {/* Progressive Disclosure Profile & Password Drawer */}
-      {editingProfile && (
-        <div className="v2-card" style={{ display: "grid", gap: 16 }}>
-          <form onSubmit={handleSaveProfile} className="v2-profile-bar">
-            <div className="auth-v2-field">
-              <label htmlFor="p-name">Họ và tên</label>
-              <input id="p-name" type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
-            </div>
-            <div className="auth-v2-field">
-              <label htmlFor="p-height">Chiều cao (cm)</label>
-              <input id="p-height" type="number" min={100} max={250} step="0.5" value={heightCm} onChange={(e) => setHeightCm(e.target.value)} />
-            </div>
-            <div className="auth-v2-field">
-              <label htmlFor="p-level">Trình độ</label>
-              <select id="p-level" value={fitnessLevel} onChange={(e) => setFitnessLevel(e.target.value as FitnessLevel)}>
-                <option value="beginner">Người mới</option>
-                <option value="intermediate">Trung cấp</option>
-                <option value="advanced">Nâng cao</option>
-              </select>
-            </div>
-            <button type="submit" className="app-btn-primary" disabled={savingProfile}>
-              {savingProfile ? "Đang lưu..." : "Lưu hồ sơ"}
-            </button>
-          </form>
-
-          <form onSubmit={handleChangePassword} className="v2-profile-bar" style={{ gridTemplateColumns: "1fr 1fr auto", paddingTop: 14, borderTop: "1px solid var(--app-border)" }}>
-            <div className="auth-v2-field">
-              <label htmlFor="p-curpw">Mật khẩu hiện tại</label>
-              <input id="p-curpw" type="password" required value={curPw} onChange={(e) => setCurPw(e.target.value)} placeholder="••••••••" />
-            </div>
-            <div className="auth-v2-field">
-              <label htmlFor="p-newpw">Mật khẩu mới (≥ 6 ký tự)</label>
-              <input id="p-newpw" type="password" required minLength={6} value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="••••••••" />
-            </div>
-            <button type="submit" className="app-btn-ghost" disabled={savingPw}>
-              {savingPw ? "Đang đổi..." : "Đổi mật khẩu"}
-            </button>
-          </form>
-          {pwNotice && <small style={{ color: "var(--app-accent)", fontWeight: 700 }}>{pwNotice}</small>}
-        </div>
-      )}
 
       {error && <div className="app-alert-error">{error}</div>}
 
       {loading ? (
         <div className="v2-bento-top">
-          <div className="v2-card v2-skel" style={{ height: 240 }} />
-          <div className="v2-card v2-skel" style={{ height: 240 }} />
+          <div className="v2-card v2-skel" style={{ height: 260 }} />
+          <div className="v2-card v2-skel" style={{ height: 260 }} />
         </div>
       ) : (
         <>
@@ -434,46 +995,55 @@ function DashboardContent({ user, setUser, lang }: { user: User; setUser: (u: Us
             <section className="v2-card onb-strip">
               <div className="onb-strip-head">
                 <div>
-                  <span className="overline">BẮT ĐẦU NHANH CHO TÀI KHOẢN MỚI</span>
-                  <h3>Chỉ 3 bước để có báo cáo Squat đầu tiên của bạn</h3>
+                  <span className="overline">{isEn ? "QUICK START" : "BẮT ĐẦU NHANH CHO TÀI KHOẢN MỚI"}</span>
+                  <h3>
+                    {isEn
+                      ? "3 simple steps to get your first Squat biomechanics report"
+                      : "Chỉ 3 bước để có báo cáo Squat đầu tiên của bạn"}
+                  </h3>
                 </div>
                 <button type="button" className="app-btn-ghost" onClick={() => setShowOnboarding(true)}>
-                  Xem hướng dẫn chi tiết
+                  {isEn ? "Detailed Guide" : "Xem hướng dẫn chi tiết"}
                 </button>
               </div>
               <div className="onb-strip-steps">
                 <div className="onb-step-pill">
                   <b>1</b>
                   <div>
-                    <strong>Quay góc ngang hông 90°</strong>
-                    <span>Cách máy 2–3 m, thấy trọn đầu tới bàn chân.</span>
+                    <strong>{isEn ? "Film at 90° side view" : "Quay góc ngang hông 90°"}</strong>
+                    <span>{isEn ? "2–3m away, full body visible head to toe." : "Cách máy 2–3 m, thấy trọn đầu tới bàn chân."}</span>
                   </div>
                 </div>
                 <div className="onb-step-pill">
                   <b>2</b>
                   <div>
-                    <strong>Tải video hoặc mở Gương Live</strong>
-                    <span>AI tự đếm rep, vẽ 33 khớp và đo góc gối – lưng.</span>
+                    <strong>{isEn ? "Upload clip or open Live Mirror" : "Tải video hoặc mở Gương Live"}</strong>
+                    <span>{isEn ? "AI counts reps, extracts 33 joints & measures angles." : "AI tự đếm rep, vẽ 33 khớp và đo góc gối – lưng."}</span>
                   </div>
                 </div>
                 <div className="onb-step-pill">
                   <b>3</b>
                   <div>
-                    <strong>Nhận bài bổ trợ từ HLV AI</strong>
-                    <span>Bấm chip Rep để tua video đúng điểm đáy cần sửa.</span>
+                    <strong>{isEn ? "Get corrective drills from AI Coach" : "Nhận bài bổ trợ từ HLV AI"}</strong>
+                    <span>{isEn ? "Click any Rep chip to jump straight to bottom frame." : "Bấm chip Rep để tua video đúng điểm đáy cần sửa."}</span>
                   </div>
                 </div>
               </div>
             </section>
           )}
 
-          {/* Asymmetric Bento Top Row: Unified Score Card + Trend Chart */}
+          {/* Asymmetric Bento Top Row: Overview Metrics + Upgraded Spline Progress Chart */}
           <div className="v2-bento-top">
             <section className="v2-card v2-score-bento">
               <div className="v2-card-title">
                 <span>{isEn ? "OVERVIEW METRICS" : "CHỈ SỐ TỔNG QUAN"}</span>
+                <small>{dayGroups.length} {isEn ? "training days" : "ngày tập"}</small>
               </div>
-              <FormScoreRing score={summary?.avg_form_score ?? null} size={104} label={isEn ? "AVG FORM SCORE" : "ĐIỂM FORM TB"} />
+              <FormScoreRing
+                score={summary?.avg_form_score ?? null}
+                size={106}
+                label={isEn ? "AVG FORM SCORE" : "ĐIỂM FORM TB"}
+              />
               <div className="v2-mini-kpis">
                 <div>
                   <span>{isEn ? "SESSIONS" : "BUỔI TẬP"}</span>
@@ -495,115 +1065,435 @@ function DashboardContent({ user, setUser, lang }: { user: User; setUser: (u: Us
             </section>
 
             <section className="v2-card">
-              <div className="v2-card-title">
+              <div className="v2-card-title" style={{ marginBottom: 10 }}>
                 <span>{isEn ? "PROGRESS TREND" : "XU HƯỚNG TIẾN BỘ"}</span>
-                <small>{isEn ? "Click a point to open Studio" : "Nhấn vào điểm để mở Studio"}</small>
+                <small>{isEn ? "Click any point to inspect in Studio" : "Nhấn vào điểm bất kỳ để mở Studio"}</small>
               </div>
-              <CleanTrendChart
+              <ProgressTrendChart
                 points={summary?.recent_trend || []}
+                lang={lang}
                 onSelect={(id) => router.push(`/studio?id=${id}`)}
               />
             </section>
           </div>
 
-          {/* Clean 5-Column History Table */}
-          <section className="v2-card">
-            <div className="v2-card-title" style={{ marginBottom: 12 }}>
-              <span>{isEn ? `RECENT SESSIONS (${items.length})` : `LỊCH SỬ GẦN ĐÂY (${items.length})`}</span>
-              <Link href="/live" className="v2-inline-link">
-                {isEn ? "Or train with Live Mirror →" : "Hoặc tập ngay với Gương Live →"}
-              </Link>
+          {/* Smart Day-by-Day Training History */}
+          <section className="v2-card training-log-section">
+            <div className="tlog-header">
+              <div>
+                <span className="tlog-eyebrow">{isEn ? "TRAINING JOURNAL" : "NHẬT KÝ & LỊCH SỬ LUYỆN TẬP"}</span>
+                <h2>
+                  {isEn
+                    ? `Workout History by Day (${dayGroups.length} days · ${items.length} sessions)`
+                    : `Lịch sử luyện tập theo ngày (${dayGroups.length} ngày · ${items.length} phiên)`}
+                </h2>
+              </div>
+
+              <div className="tlog-controls">
+                {selectedDayFilter && (
+                  <button
+                    type="button"
+                    className="tlog-reset-btn"
+                    onClick={() => setSelectedDayFilter(null)}
+                  >
+                    {isEn ? "✕ Show all days" : "✕ Xem tất cả ngày"}
+                  </button>
+                )}
+                <div className="trend-mode-pills" role="tablist" aria-label="Chế độ xem lịch sử">
+                  <button
+                    type="button"
+                    className={logView === "daily" ? "active" : ""}
+                    onClick={() => setLogView("daily")}
+                  >
+                    {isEn ? "By Day" : "Theo ngày"}
+                  </button>
+                  <button
+                    type="button"
+                    className={logView === "table" ? "active" : ""}
+                    onClick={() => setLogView("table")}
+                  >
+                    {isEn ? "All Sessions" : "Bảng tổng hợp"}
+                  </button>
+                </div>
+              </div>
             </div>
 
             {items.length === 0 ? (
               <div className="bento-empty">
-                <p>{isEn ? "No sessions yet. Upload a Squat video in Studio to begin." : "Chưa có buổi tập nào. Tải video Squat lên Studio để bắt đầu."}</p>
-                <Link href="/studio" className="app-btn-primary">
-                  {isEn ? "Open Studio" : "Mở Studio"}
-                </Link>
+                <p>
+                  {isEn
+                    ? "Your training journal is empty. Upload a Squat video or start Live Mirror to record your first workout day."
+                    : "Chưa có ngày tập nào được ghi nhận. Hãy tải video Squat hoặc tập với Gương Live để bắt đầu nhật ký."}
+                </p>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+                  <Link href="/studio" className="app-btn-primary">
+                    {isEn ? "+ Upload Squat Video" : "+ Tải video Squat"}
+                  </Link>
+                  <Link href="/live" className="app-btn-ghost">
+                    {isEn ? "Open Live Mirror" : "Mở Gương tập Live"}
+                  </Link>
+                </div>
               </div>
             ) : (
-              <div className="v2-table-wrap">
-                <table className="v2-table">
-                  <thead>
-                    <tr>
-                      <th>{isEn ? "Session" : "Buổi tập"}</th>
-                      <th>{isEn ? "Reps" : "Rep"}</th>
-                      <th>{isEn ? "Score" : "Điểm"}</th>
-                      <th>{isEn ? "Knee / Trunk" : "Gối / Thân"}</th>
-                      <th>{isEn ? "Status" : "Trạng thái"}</th>
-                      <th style={{ textAlign: "right" }}>{isEn ? "Actions" : "Thao tác"}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((item) => (
-                      <tr key={item.id}>
-                        <td>
-                          <strong>{item.original_filename || "video_squat.mp4"}</strong>
-                          <small>{fmtDate(item.created_at)}</small>
-                        </td>
-                        <td>
-                          <b>{item.status === "completed" ? item.detected_rep_count : "—"}</b>
-                        </td>
-                        <td>
-                          {item.form_score != null ? (
-                            <span className={`v2-pill ${item.form_score >= 80 ? "ok" : "warn"}`}>
-                              {item.form_score}/100
-                            </span>
-                          ) : (
-                            "—"
+              <>
+                {/* Interactive Calendar Day Strip */}
+                {dayGroups.length > 0 && logView === "daily" && (
+                  <div className="tlog-calendar-strip" aria-label={isEn ? "Training dates" : "Chọn nhanh ngày tập"}>
+                    <button
+                      type="button"
+                      className={`tlog-date-chip all ${selectedDayFilter === null ? "active" : ""}`}
+                      onClick={() => setSelectedDayFilter(null)}
+                    >
+                      <span>{isEn ? "ALL" : "TẤT CẢ"}</span>
+                      <strong>{dayGroups.length}</strong>
+                      <small>{isEn ? "days" : "ngày"}</small>
+                    </button>
+
+                    {dayGroups.map((g) => {
+                      const info = formatFullDayHeading(g.dateKey, isEn);
+                      const isSelected = selectedDayFilter === g.dateKey;
+                      return (
+                        <button
+                          key={g.dateKey}
+                          type="button"
+                          className={`tlog-date-chip ${isSelected ? "active" : ""}`}
+                          onClick={() => selectDatePill(g.dateKey)}
+                          title={info.full}
+                        >
+                          <span>{info.weekdayShort}</span>
+                          <strong>{info.dayNum}</strong>
+                          <small>
+                            {info.monthLabel} · {g.totalReps}r
+                          </small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {logView === "daily" ? (
+                  <div className="tlog-day-list">
+                    {visibleDayGroups.map((group) => {
+                      const heading = formatFullDayHeading(group.dateKey, isEn);
+                      const isOpen = Boolean(expandedDays[group.dateKey]) || selectedDayFilter === group.dateKey;
+
+                      return (
+                        <article key={group.dateKey} className={`day-log-card ${isOpen ? "open" : ""}`}>
+                          <button
+                            type="button"
+                            className="day-log-head"
+                            onClick={() => toggleDay(group.dateKey)}
+                            aria-expanded={isOpen}
+                          >
+                            <div className="day-cal-badge">
+                              <span>{heading.monthLabel}</span>
+                              <strong>{heading.dayNum}</strong>
+                              <small>{heading.weekdayShort}</small>
+                            </div>
+
+                            <div className="day-head-main">
+                              <div className="day-head-title-row">
+                                <h3>{heading.full}</h3>
+                                {heading.relativeTag && <em className="day-rel-tag">{heading.relativeTag}</em>}
+                              </div>
+                              <div className="day-head-meta">
+                                <span className="day-ex-tag">Squat</span>
+                                <span>
+                                  {group.videoCount > 0 &&
+                                    `${group.videoCount} ${isEn ? "video" : "video tải lên"}`}
+                                  {group.videoCount > 0 && group.liveCount > 0 && " + "}
+                                  {group.liveCount > 0 &&
+                                    `${group.liveCount} ${isEn ? "Live session" : "phiên Gương Live"}`}
+                                </span>
+                                <i>·</i>
+                                <span>
+                                  <b>{group.totalReps}</b> rep
+                                </span>
+                                {group.bestKnee != null && (
+                                  <>
+                                    <i>·</i>
+                                    <span>
+                                      {isEn ? "Best depth" : "Gối sâu nhất"}: <b>{group.bestKnee}°</b>
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="day-head-right">
+                              {group.avgScore != null && (
+                                <span className={`v2-pill ${group.avgScore >= 80 ? "ok" : "warn"}`}>
+                                  {isEn ? `Avg ${group.avgScore}/100` : `TB ${group.avgScore}/100`}
+                                </span>
+                              )}
+                              <span className={`day-chevron ${isOpen ? "open" : ""}`} aria-hidden="true">
+                                ▾
+                              </span>
+                            </div>
+                          </button>
+
+                          {isOpen && (
+                            <div className="day-log-body panel-enter">
+                              {/* Daily aggregate summary bar */}
+                              <div className="day-rollup-bar">
+                                <div>
+                                  <span>{isEn ? "SESSIONS" : "SỐ PHIÊN TẬP"}</span>
+                                  <strong>{group.sessions.length}</strong>
+                                </div>
+                                <div>
+                                  <span>{isEn ? "TOTAL REPS" : "TỔNG REP TRONG NGÀY"}</span>
+                                  <strong>{group.totalReps} rep</strong>
+                                </div>
+                                <div>
+                                  <span>{isEn ? "BEST KNEE DEPTH" : "ĐỘ SÂU GỐI TỐT NHẤT"}</span>
+                                  <strong>{group.bestKnee != null ? `${group.bestKnee}°` : "—"}</strong>
+                                </div>
+                                <div>
+                                  <span>{isEn ? "AVG TRUNK LEAN" : "NGẢ THÂN TRUNG BÌNH"}</span>
+                                  <strong>{group.avgTrunk != null ? `${group.avgTrunk}°` : "—"}</strong>
+                                </div>
+                              </div>
+
+                              {/* Detailed session cards for that day */}
+                              <div className="day-sessions-stack">
+                                {group.sessions.map((item) => {
+                                  const isLive = item.source_type === "live";
+                                  const timeStr = fmtTime(item.created_at);
+                                  const camLabel =
+                                    item.camera_view === "side_90deg"
+                                      ? isEn
+                                        ? "Side 90°"
+                                        : "Góc ngang 90°"
+                                      : item.camera_view === "front_0deg"
+                                      ? isEn
+                                        ? "Front 0°"
+                                        : "Góc trước 0°"
+                                      : isEn
+                                      ? "Auto angle"
+                                      : "Tự động";
+
+                                  return (
+                                    <div key={item.id} className="day-session-card">
+                                      <div className="ds-info">
+                                        <div className="ds-top-badges">
+                                          <span className={`ds-source-pill ${isLive ? "live" : "video"}`}>
+                                            {isLive
+                                              ? isEn
+                                                ? "◉ Live Webcam"
+                                                : "◉ Gương tập Live"
+                                              : isEn
+                                              ? "▶ Uploaded Video"
+                                              : "▶ Video tải lên"}
+                                          </span>
+                                          <span className="ds-exercise-pill">
+                                            {(item.exercise_id || "squat").toUpperCase()}
+                                          </span>
+                                          {timeStr && <small className="ds-time">🕒 {timeStr}</small>}
+                                        </div>
+
+                                        <strong className="ds-filename">
+                                          {item.original_filename || (isLive ? "Buổi tập Gương Live" : "video_squat.mp4")}
+                                        </strong>
+
+                                        <div className="ds-submeta">
+                                          <span>{camLabel}</span>
+                                          {item.duration_s != null && item.duration_s > 0 && (
+                                            <>
+                                              <i>·</i>
+                                              <span>{item.duration_s}s</span>
+                                            </>
+                                          )}
+                                          {item.smoothness_avg != null && (
+                                            <>
+                                              <i>·</i>
+                                              <span>
+                                                {isEn ? "Smoothness" : "Độ mượt"}: {item.smoothness_avg}/100
+                                              </span>
+                                            </>
+                                          )}
+                                          {item.findings_count != null && item.findings_count > 0 && (
+                                            <>
+                                              <i>·</i>
+                                              <span className="ds-warn-txt">
+                                                {item.findings_count} {isEn ? "cues" : "điểm cần chỉnh"}
+                                              </span>
+                                            </>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      <div className="ds-metrics">
+                                        <div>
+                                          <span>REP</span>
+                                          <b>{item.status === "completed" ? item.detected_rep_count : "—"}</b>
+                                        </div>
+                                        <div>
+                                          <span>{isEn ? "SCORE" : "ĐIỂM FORM"}</span>
+                                          <b>{item.form_score != null ? `${item.form_score}/100` : "—"}</b>
+                                        </div>
+                                        <div>
+                                          <span>{isEn ? "KNEE" : "GÓC GỐI"}</span>
+                                          <b>{item.mean_knee_depth_deg != null ? `${item.mean_knee_depth_deg}°` : "—"}</b>
+                                        </div>
+                                        <div>
+                                          <span>{isEn ? "TRUNK" : "NGẢ THÂN"}</span>
+                                          <b>{item.mean_trunk_lean_deg != null ? `${item.mean_trunk_lean_deg}°` : "—"}</b>
+                                        </div>
+                                      </div>
+
+                                      <div className="ds-actions">
+                                        <span
+                                          className={`v2-pill ${
+                                            item.fatigue_indicator
+                                              ? "warn"
+                                              : item.status === "completed"
+                                              ? "ok"
+                                              : "muted"
+                                          }`}
+                                        >
+                                          {item.fatigue_indicator
+                                            ? isEn
+                                              ? "Late fatigue"
+                                              : "Mỏi cuối set"
+                                            : statusLabel[item.status]}
+                                        </span>
+
+                                        <div className="v2-row-actions">
+                                          <Link href={`/studio?id=${item.id}`} className="v2-act-open">
+                                            {isEn ? "Inspect & AI →" : "Xem chi tiết & AI →"}
+                                          </Link>
+                                          {confirmDeleteId === item.id ? (
+                                            <span className="confirm-del-group">
+                                              <button
+                                                type="button"
+                                                className="v2-act-del"
+                                                disabled={deletingId === item.id}
+                                                onClick={() => handleDelete(item.id)}
+                                              >
+                                                {deletingId === item.id
+                                                  ? isEn
+                                                    ? "Deleting..."
+                                                    : "Đang xóa..."
+                                                  : isEn
+                                                  ? "Confirm"
+                                                  : "Xác nhận"}
+                                              </button>
+                                              <button
+                                                type="button"
+                                                className="v2-act-open"
+                                                onClick={() => setConfirmDeleteId(null)}
+                                              >
+                                                {isEn ? "Cancel" : "Hủy"}
+                                              </button>
+                                            </span>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              className="v2-act-del"
+                                              disabled={
+                                                deletingId === item.id ||
+                                                item.status === "queued" ||
+                                                item.status === "processing"
+                                              }
+                                              onClick={() => setConfirmDeleteId(item.id)}
+                                            >
+                                              {isEn ? "Delete" : "Xóa"}
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
                           )}
-                        </td>
-                        <td>
-                          {item.mean_knee_depth_deg != null ? `${item.mean_knee_depth_deg}°` : "—"}
-                          <span className="v2-slash">/</span>
-                          {item.mean_trunk_lean_deg != null ? `${item.mean_trunk_lean_deg}°` : "—"}
-                        </td>
-                        <td>
-                          <span className={`v2-pill ${item.fatigue_indicator ? "warn" : item.status === "completed" ? "ok" : "muted"}`}>
-                            {item.fatigue_indicator ? (isEn ? "Late fatigue" : "Mỏi cuối set") : statusLabel[item.status]}
-                          </span>
-                        </td>
-                        <td style={{ textAlign: "right" }}>
-                          <div className="v2-row-actions">
-                            <Link href={`/studio?id=${item.id}`} className="v2-act-open">
-                              {isEn ? "Open Studio" : "Mở Studio"}
-                            </Link>
-                            {confirmDeleteId === item.id ? (
-                              <span className="confirm-del-group">
+                        </article>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="v2-table-wrap">
+                    <table className="v2-table">
+                      <thead>
+                        <tr>
+                          <th>{isEn ? "Session" : "Buổi tập"}</th>
+                          <th>{isEn ? "Type" : "Nguồn"}</th>
+                          <th>{isEn ? "Reps" : "Rep"}</th>
+                          <th>{isEn ? "Score" : "Điểm"}</th>
+                          <th>{isEn ? "Knee / Trunk" : "Gối / Thân"}</th>
+                          <th>{isEn ? "Status" : "Trạng thái"}</th>
+                          <th style={{ textAlign: "right" }}>{isEn ? "Actions" : "Thao tác"}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {items.map((item) => (
+                          <tr key={item.id}>
+                            <td>
+                              <strong>{item.original_filename || "video_squat.mp4"}</strong>
+                              <small>
+                                {fmtDate(item.created_at, isEn)} · {fmtTime(item.created_at)}
+                              </small>
+                            </td>
+                            <td>
+                              <span className={`ds-source-pill ${item.source_type === "live" ? "live" : "video"}`}>
+                                {item.source_type === "live" ? "Live" : "Video"}
+                              </span>
+                            </td>
+                            <td>
+                              <b>{item.status === "completed" ? item.detected_rep_count : "—"}</b>
+                            </td>
+                            <td>
+                              {item.form_score != null ? (
+                                <span className={`v2-pill ${item.form_score >= 80 ? "ok" : "warn"}`}>
+                                  {item.form_score}/100
+                                </span>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                            <td>
+                              {item.mean_knee_depth_deg != null ? `${item.mean_knee_depth_deg}°` : "—"}
+                              <span className="v2-slash">/</span>
+                              {item.mean_trunk_lean_deg != null ? `${item.mean_trunk_lean_deg}°` : "—"}
+                            </td>
+                            <td>
+                              <span
+                                className={`v2-pill ${
+                                  item.fatigue_indicator ? "warn" : item.status === "completed" ? "ok" : "muted"
+                                }`}
+                              >
+                                {item.fatigue_indicator
+                                  ? isEn
+                                    ? "Late fatigue"
+                                    : "Mỏi cuối set"
+                                  : statusLabel[item.status]}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: "right" }}>
+                              <div className="v2-row-actions">
+                                <Link href={`/studio?id=${item.id}`} className="v2-act-open">
+                                  {isEn ? "Open Studio" : "Mở Studio"}
+                                </Link>
                                 <button
                                   type="button"
                                   className="v2-act-del"
-                                  disabled={deletingId === item.id}
+                                  disabled={
+                                    deletingId === item.id || item.status === "queued" || item.status === "processing"
+                                  }
                                   onClick={() => handleDelete(item.id)}
                                 >
-                                  {deletingId === item.id ? (isEn ? "Deleting..." : "Đang xóa...") : isEn ? "Confirm" : "Xác nhận"}
+                                  {isEn ? "Delete" : "Xóa"}
                                 </button>
-                                <button
-                                  type="button"
-                                  className="v2-act-open"
-                                  onClick={() => setConfirmDeleteId(null)}
-                                >
-                                  {isEn ? "Cancel" : "Hủy"}
-                                </button>
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                className="v2-act-del"
-                                disabled={deletingId === item.id || item.status === "queued" || item.status === "processing"}
-                                onClick={() => setConfirmDeleteId(item.id)}
-                              >
-                                {isEn ? "Delete" : "Xóa"}
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
             )}
           </section>
         </>
@@ -615,7 +1505,9 @@ function DashboardContent({ user, setUser, lang }: { user: User; setUser: (u: Us
 export default function DashboardPage() {
   return (
     <AppShell breadcrumb="Tổng quan" breadcrumbEn="Overview" userOnly={true}>
-      {({ user, setUser, lang }) => <DashboardContent user={user} setUser={setUser} lang={lang} />}
+      {({ user, setUser, lang, openProfileModal }) => (
+        <DashboardContent user={user} setUser={setUser} lang={lang} openProfileModal={openProfileModal} />
+      )}
     </AppShell>
   );
 }
