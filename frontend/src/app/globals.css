@@ -4383,3 +4383,49 @@ html,body{max-width:100%;overflow-x:clip}
 .coach-send-btn:hover:not(:disabled){filter:brightness(1.06);transform:translateY(-1px)}
 .coach-send-btn:active:not(:disabled){transform:scale(.96)}
 .coach-send-btn:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
+
+
+/* ── Sticky Pinned AI Coach Column in Studio (Always Visible While Scrolling) ── */
+@media(min-width:1121px){
+  .app-shell-v2 .studio-grid{align-items:start}
+  .app-shell-v2 .studio-right-stack{
+    position:sticky;
+    top:70px;
+    align-self:start;
+    max-height:calc(100vh - 86px);
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  .app-shell-v2 .studio-right-stack > .panel-enter{
+    min-height:0;
+    flex:1;
+    display:flex;
+    flex-direction:column;
+  }
+  .app-shell-v2 .studio-right-stack .coach-chat-card{
+    flex:1;
+    min-height:0;
+    max-height:calc(100vh - 142px);
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    overflow:hidden;
+  }
+  .app-shell-v2 .studio-right-stack .coach-chat-list,
+  .app-shell-v2 .studio-right-stack .coach-brief-box{
+    flex:1;
+    min-height:0;
+    max-height:none;
+    overflow-y:auto;
+    overflow-x:hidden;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(216,243,112,.28) transparent;
+  }
+  .app-shell-v2 .studio-right-stack .studio-inspector{
+    max-height:calc(100vh - 142px);
+    overflow-y:auto;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(216,243,112,.28) transparent;
+  }
+}
