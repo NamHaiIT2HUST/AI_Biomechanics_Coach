@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { AppShell } from "../../components/AppShell";
@@ -573,29 +574,53 @@ function StudioInner() {
       {({ lang }) => (
         <>
           {!inStudio ? (
-            <div className="v2-page-stack">
+            <div className="studio-upload-stage">
               <div className="v2-page-head">
                 <div>
-                  <h1>{lang === "en" ? "Video Analysis" : "Phân tích video"}</h1>
+                  <h1>{lang === "en" ? "Squat Video Analysis" : "Phân tích video Squat"}</h1>
                   <p>
                     {lang === "en"
-                      ? "Upload a Squat MP4/MOV video for Form Score, skeleton overlay, and 3D AI Coach feedback."
-                      : "Tải video Squat MP4/MOV để chấm điểm Form, vẽ khung xương và hỏi HLV AI."}
+                      ? "Upload a side-view clip for 33-joint kinematics, skeleton replay, and 3D AI Coach feedback."
+                      : "Tải video quay ngang hông để đo góc khớp, vẽ khung xương trực tiếp và hỏi đáp HLV AI."}
                   </p>
+                </div>
+                <div className="v2-head-actions">
+                  <Link href="/live" className="app-btn-ghost">
+                    {lang === "en" ? "Use Live Webcam →" : "Hoặc dùng Gương Live →"}
+                  </Link>
                 </div>
               </div>
 
-              <section className="workspace">
-                <form className="card upload-card" onSubmit={submit}>
-                  <div className="card-heading">
+              {job?.status === "queued" || job?.status === "processing" ? (
+                <section className="v2-card studio-proc-card panel-enter" aria-live="polite">
+                  <div className="processing-hero">
+                    <div className="spinner-ring" aria-hidden="true" />
                     <div>
-                      <div className="overline">BẮT ĐẦU TẠI ĐÂY</div>
-                      <h2>Video của bạn</h2>
+                      <strong>{statusText[job.status]}</strong>
+                      <p>
+                        {lang === "en"
+                          ? "Extracting 33 MediaPipe Heavy landmarks and computing kinematics..."
+                          : "Đang trích xuất 33 khớp MediaPipe Heavy và tính toán động học..."}
+                      </p>
                     </div>
-                    <span className="pill">SQUAT</span>
+                    <span className="elapsed-pill">{elapsedSec}s</span>
                   </div>
-                  <p className="muted">Chọn video MP4/MOV quay ngang hông để hệ thống đo góc chuẩn nhất.</p>
 
+                  <div className="stage-list">
+                    {processingStages.map((label, idx) => (
+                      <div
+                        key={label}
+                        className={`stage-item ${idx < activeStage ? "done" : idx === activeStage ? "active" : ""}`}
+                      >
+                        <span className="stage-dot" />
+                        <span>{label}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="skeleton-shimmer skeleton-video" />
+                </section>
+              ) : (
+                <form className="v2-card studio-upload-card" onSubmit={submit}>
                   <input
                     ref={fileRef}
                     id="video-upload"
@@ -607,62 +632,86 @@ function StudioInner() {
                   />
                   <label
                     htmlFor="video-upload"
-                    className={`dropzone ${busy ? "disabled" : ""}`}
+                    className={`dropzone studio-hero-drop ${file ? "has-file" : ""} ${busy ? "disabled" : ""}`}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => {
                       e.preventDefault();
                       if (!busy) pickFile(e.dataTransfer.files?.[0] || null);
                     }}
                   >
-                    <span className="upload-icon">⬆</span>
-                    <strong>{file ? file.name : "Chọn video để phân tích"}</strong>
-                    <span>{file ? `${mb(file.size)} · Chọn lại video` : "hoặc kéo và thả vào đây"}</span>
-                    <small>MP4 hoặc MOV · tối đa 100 MiB</small>
+                    <span className="studio-drop-ico" aria-hidden="true">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" y1="3" x2="12" y2="15" />
+                      </svg>
+                    </span>
+                    <strong>
+                      {file
+                        ? file.name
+                        : lang === "en"
+                        ? "Choose a Squat video or drag & drop here"
+                        : "Chọn video Squat hoặc kéo thả vào đây"}
+                    </strong>
+                    <span>
+                      {file
+                        ? `${mb(file.size)} · ${lang === "en" ? "Click to change video" : "Nhấn để chọn video khác"}`
+                        : lang === "en"
+                        ? "Supports MP4, MOV · Up to 100 MiB · Processed 100% locally"
+                        : "Hỗ trợ MP4, MOV · Tối đa 100 MiB · Xử lý 100% cục bộ"}
+                    </span>
                   </label>
 
-                  <div className="studio-upload-row2">
-                    <div>
-                      <label className="field-label" htmlFor="camera-view">
-                        Góc quay của video
-                      </label>
-                      <div className="select-wrap">
-                        <select id="camera-view" value={cameraView} disabled={busy} onChange={(e) => setCameraView(e.target.value)}>
-                          <option value="side_90deg">Bên hông (khuyến nghị)</option>
-                          <option value="front_0deg">Trực diện</option>
-                          <option value="unknown">Chưa rõ</option>
-                        </select>
-                      </div>
+                  {/* Compact Single-Row Config + Primary CTA */}
+                  <div className="studio-config-bar">
+                    <div className="studio-cfg-field">
+                      <label htmlFor="camera-view">{lang === "en" ? "Camera angle" : "Góc quay"}</label>
+                      <select id="camera-view" value={cameraView} disabled={busy} onChange={(e) => setCameraView(e.target.value)}>
+                        <option value="side_90deg">{lang === "en" ? "Side 90° (recommended)" : "Bên hông 90° (khuyến nghị)"}</option>
+                        <option value="front_0deg">{lang === "en" ? "Front 0°" : "Trực diện 0°"}</option>
+                        <option value="unknown">{lang === "en" ? "Auto / Unknown" : "Tự động / Chưa rõ"}</option>
+                      </select>
                     </div>
-                    <div>
-                      <label className="field-label" htmlFor="count-mode">
-                        Tốc độ đếm rep
-                      </label>
-                      <div className="select-wrap">
-                        <select id="count-mode" value={countMode} disabled={busy} onChange={(e) => setCountMode(e.target.value)}>
-                          <option value="standard">Mặc định (≥ 1,0s)</option>
-                          <option value="fast">Nhanh (≥ 0,8s)</option>
-                        </select>
-                      </div>
+
+                    <div className="studio-cfg-field">
+                      <label htmlFor="count-mode">{lang === "en" ? "Rep cadence" : "Tốc độ đếm rep"}</label>
+                      <select id="count-mode" value={countMode} disabled={busy} onChange={(e) => setCountMode(e.target.value)}>
+                        <option value="standard">{lang === "en" ? "Standard (≥ 1.0s)" : "Mặc định (≥ 1,0s)"}</option>
+                        <option value="fast">{lang === "en" ? "Fast (≥ 0.8s)" : "Nhanh (≥ 0,8s)"}</option>
+                      </select>
                     </div>
+
+                    <label className="studio-toggle-chip" title={lang === "en" ? "Validated opt-in bilateral recovery" : "Tùy chọn thử nghiệm giúp giảm sót rep"}>
+                      <input
+                        type="checkbox"
+                        checked={bilateralSupplement}
+                        disabled={busy}
+                        onChange={(e) => setBilateralSupplement(e.target.checked)}
+                      />
+                      <span>{lang === "en" ? "Bilateral supplement" : "Bổ sung rep 2 bên"}</span>
+                    </label>
+
+                    <button className="app-btn-primary studio-submit-btn" type="submit" disabled={!file || busy}>
+                      {busy
+                        ? lang === "en"
+                          ? "Analyzing..."
+                          : "Đang xử lý..."
+                        : lang === "en"
+                        ? "▶ Analyze Video"
+                        : "▶ Bắt đầu phân tích"}
+                    </button>
                   </div>
 
-                  <label className="field-label studio-check-row">
-                    <input
-                      type="checkbox"
-                      checked={bilateralSupplement}
-                      disabled={busy}
-                      onChange={(e) => setBilateralSupplement(e.target.checked)}
-                    />
-                    <span>Bổ sung rep hai bên (thử nghiệm)</span>
-                  </label>
-
-                  <button className="primary" style={{ marginTop: 12 }} type="submit" disabled={!file || busy}>
-                    {busy ? "Đang tải lên & phân tích..." : "▶ Bắt đầu phân tích"}
-                  </button>
-
                   {error && (
-                    <div className="message error" role="alert">
+                    <div className="app-alert-error" role="alert">
                       {error}
+                    </div>
+                  )}
+                  {job?.status === "failed" && !error && (
+                    <div className="app-alert-error" role="alert">
+                      {lang === "en"
+                        ? `Analysis failed (${job.error || "analysis_failed"}). Please try another clear full-body clip.`
+                        : `Phân tích thất bại (${job.error || "analysis_failed"}). Hãy thử lại với video rõ toàn thân khác.`}
                     </div>
                   )}
                   {notice && (
@@ -670,77 +719,16 @@ function StudioInner() {
                       {notice}
                     </div>
                   )}
-                </form>
 
-                <section className="card results-card">
-                  <div className="card-heading">
-                    <div>
-                      <div className="overline">HƯỚNG DẪN NHANH</div>
-                      <h2>Quay đúng để AI đo chuẩn ngay lần đầu</h2>
-                    </div>
-                    <span className="result-index">4 BƯỚC</span>
+                  {/* Concise 1-Line Pre-Flight Checklist */}
+                  <div className="studio-preflight-bar">
+                    <span>✓ {lang === "en" ? "90° side-on" : "Góc ngang 90°"}</span>
+                    <span>✓ {lang === "en" ? "2–3m full body" : "Cách 2–3m trọn thân"}</span>
+                    <span>✓ {lang === "en" ? "Clear lighting · ≥ 30 FPS" : "Đủ sáng · ≥ 30 FPS"}</span>
+                    <span>✓ {lang === "en" ? "3–10 natural reps" : "3–10 rep tự nhiên"}</span>
                   </div>
-
-                  {job?.status === "queued" || job?.status === "processing" ? (
-                    <div className="processing-panel" aria-live="polite">
-                      <div className="processing-hero">
-                        <div className="spinner-ring" aria-hidden="true" />
-                        <div>
-                          <strong>{statusText[job.status]}</strong>
-                          <p>Hệ thống đang trích xuất 33 khớp MediaPipe Heavy. Vui lòng đợi trong giây lát...</p>
-                        </div>
-                        <span className="elapsed-pill">{elapsedSec}s</span>
-                      </div>
-                      <div className="stage-list">
-                        {processingStages.map((label, idx) => (
-                          <div
-                            key={label}
-                            className={`stage-item ${idx < activeStage ? "done" : idx === activeStage ? "active" : ""}`}
-                          >
-                            <span className="stage-dot" />
-                            <span>{label}</span>
-                          </div>
-                        ))}
-                      </div>
-                      <div className="skeleton-shimmer skeleton-video" />
-                    </div>
-                  ) : job?.status === "failed" ? (
-                    <div className="message error" style={{ marginTop: 20 }}>
-                      Phân tích thất bại ({job.error || "analysis_failed"}). Hãy thử lại với một video rõ toàn thân khác.
-                    </div>
-                  ) : (
-                    <div className="showcase-empty">
-                      <div className="filming-guide-grid">
-                        <div className="filming-tile">
-                          <i>1</i>
-                          <strong>Đặt máy ngang hông (90°)</strong>
-                          <p>Góc quay bên hông giúp AI đo chuẩn nhất độ sâu gối và độ ngả lưng.</p>
-                        </div>
-                        <div className="filming-tile">
-                          <i>2</i>
-                          <strong>Khoảng cách 2 – 3 mét</strong>
-                          <p>Đảm bảo thấy trọn từ đỉnh đầu tới bàn chân kể cả khi xuống đáy.</p>
-                        </div>
-                        <div className="filming-tile">
-                          <i>3</i>
-                          <strong>Đủ sáng &amp; gọn gàng</strong>
-                          <p>Tránh ngược sáng mạnh và không để vật cản che khớp gối, cổ chân.</p>
-                        </div>
-                        <div className="filming-tile">
-                          <i>4</i>
-                          <strong>Tốc độ 30 FPS trở lên</strong>
-                          <p>Quay 3–8 rep bình thường; AI sẽ tự đếm rep, vẽ khung xương và tư vấn.</p>
-                        </div>
-                      </div>
-                      <div className="showcase-note">
-                        <span>
-                          <b>Mẹo:</b> Sau khi phân tích xong, bạn có thể bấm <b>Hỏi HLV AI</b> để nhận giải thích tiếng Việt cực dễ hiểu.
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </section>
-              </section>
+                </form>
+              )}
             </div>
           ) : (
             <section className="studio-layout">
