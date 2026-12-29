@@ -294,6 +294,8 @@ function StudioInner() {
   const queryId = searchParams.get("id");
 
   const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [cameraView, setCameraView] = useState("side_90deg");
   const [countMode, setCountMode] = useState("standard");
   const [bilateralSupplement, setBilateralSupplement] = useState(false);
@@ -379,6 +381,25 @@ function StudioInner() {
     }, 1000);
     return () => clearInterval(timer);
   }, [job?.id, job?.status, router]);
+
+  useEffect(() => {
+    if (!file) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [file]);
+
+  function clearFile() {
+    setFile(null);
+    setError(null);
+    setNotice(null);
+    if (fileRef.current) fileRef.current.value = "";
+  }
 
   function pickFile(candidate: File | null) {
     setError(null);
@@ -630,37 +651,109 @@ function StudioInner() {
                     disabled={busy}
                     onChange={(e) => pickFile(e.target.files?.[0] || null)}
                   />
-                  <label
-                    htmlFor="video-upload"
-                    className={`dropzone studio-hero-drop ${file ? "has-file" : ""} ${busy ? "disabled" : ""}`}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      if (!busy) pickFile(e.dataTransfer.files?.[0] || null);
-                    }}
-                  >
-                    <span className="studio-drop-ico" aria-hidden="true">
-                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="17 8 12 3 7 8" />
-                        <line x1="12" y1="3" x2="12" y2="15" />
-                      </svg>
-                    </span>
-                    <strong>
-                      {file
-                        ? file.name
-                        : lang === "en"
-                        ? "Choose a Squat video or drag & drop here"
-                        : "Chọn video Squat hoặc kéo thả vào đây"}
-                    </strong>
-                    <span>
-                      {file
-                        ? `${mb(file.size)} · ${lang === "en" ? "Click to change video" : "Nhấn để chọn video khác"}`
-                        : lang === "en"
-                        ? "Supports MP4, MOV · Up to 100 MiB · Processed 100% locally"
-                        : "Hỗ trợ MP4, MOV · Tối đa 100 MiB · Xử lý 100% cục bộ"}
-                    </span>
-                  </label>
+
+                  {!file ? (
+                    <label
+                      htmlFor="video-upload"
+                      className={`dropzone studio-hero-drop ${isDragging ? "dragging" : ""} ${busy ? "disabled" : ""}`}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (!busy) setIsDragging(true);
+                      }}
+                      onDragLeave={() => setIsDragging(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDragging(false);
+                        if (!busy) pickFile(e.dataTransfer.files?.[0] || null);
+                      }}
+                    >
+                      <span className="studio-drop-ico" aria-hidden="true">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="17 8 12 3 7 8" />
+                          <line x1="12" y1="3" x2="12" y2="15" />
+                        </svg>
+                      </span>
+                      <strong>
+                        {lang === "en"
+                          ? "Choose a Squat video or drag & drop here"
+                          : "Chọn video Squat hoặc kéo thả vào đây"}
+                      </strong>
+                      <span>
+                        {lang === "en"
+                          ? "Supports MP4, MOV · Up to 100 MiB · Processed 100% locally"
+                          : "Hỗ trợ MP4, MOV · Tối đa 100 MiB · Xử lý 100% cục bộ"}
+                      </span>
+                    </label>
+                  ) : (
+                    <div className="studio-selected-card panel-enter">
+                      <div className="studio-sel-thumb">
+                        {previewUrl ? (
+                          <video src={previewUrl} muted playsInline preload="metadata" />
+                        ) : (
+                          <span className="studio-sel-fallback">▶</span>
+                        )}
+                        <span className="studio-sel-ext">
+                          {file.name.toLowerCase().endsWith(".mov") ? "MOV" : "MP4"}
+                        </span>
+                      </div>
+
+                      <div className="studio-sel-body">
+                        <div className="studio-sel-top">
+                          <span className={`studio-sel-status ${submitting ? "uploading" : "ready"}`}>
+                            <i />
+                            {submitting
+                              ? lang === "en"
+                                ? "Uploading to analyzer..."
+                                : "Đang tải lên máy chủ phân tích..."
+                              : lang === "en"
+                              ? "Video ready for analysis"
+                              : "Đã tải vào · Sẵn sàng phân tích"}
+                          </span>
+
+                          <div className="studio-sel-actions">
+                            <button
+                              type="button"
+                              className="studio-sel-btn"
+                              disabled={busy}
+                              onClick={() => fileRef.current?.click()}
+                            >
+                              {lang === "en" ? "Replace" : "Đổi video"}
+                            </button>
+                            <button
+                              type="button"
+                              className="studio-sel-btn danger"
+                              disabled={busy}
+                              onClick={clearFile}
+                              title={lang === "en" ? "Remove video" : "Xóa video này"}
+                            >
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <polyline points="3 6 5 6 21 6" />
+                                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                <path d="M10 11v6M14 11v6" />
+                              </svg>
+                              <span>{lang === "en" ? "Remove" : "Xóa"}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <strong className="studio-sel-name" title={file.name}>
+                          {file.name}
+                        </strong>
+
+                        <div className="studio-sel-meta">
+                          <span>{mb(file.size)}</span>
+                          <i>·</i>
+                          <span>{lang === "en" ? "Local file attached" : "Tệp cục bộ hợp lệ"}</span>
+                          <b className="studio-sel-pct">{submitting ? "..." : "100%"}</b>
+                        </div>
+
+                        <div className="studio-file-progress" aria-label={lang === "en" ? "Upload status" : "Tiến độ tệp"}>
+                          <div className={`studio-file-progress-fill ${submitting ? "indeterminate" : ""}`} />
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Compact Single-Row Config + Primary CTA */}
                   <div className="studio-config-bar">
