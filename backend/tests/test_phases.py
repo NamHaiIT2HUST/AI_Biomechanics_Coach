@@ -110,3 +110,27 @@ def test_original_depth_gate_can_be_selected_for_comparison():
     signal = np.r_[np.full(10, 170.), rep(120), np.full(10, 170.)]
     assert len(segment_squat_reps(signal, 30)[0]) == 1
     assert segment_squat_reps(signal, 30, bottom_threshold=105)[0] == []
+
+
+
+def test_final_rep_with_soft_knee_lockout_near_eof_is_counted():
+    """A completed final rep rising to 158 deg (2 deg shy of 160 deg) before clip end must be counted."""
+    final_rep = np.r_[
+        np.linspace(162.0, 89.0, 35, endpoint=False),
+        np.linspace(89.0, 158.0, 35, endpoint=False),
+        np.linspace(158.0, 149.0, 12),
+    ]
+    signal = np.r_[np.full(5, 165.0), rep(92, 25, 25), np.full(5, 164.0), final_rep]
+    reps, phases = segment_squat_reps(signal, 30.0)
+    assert len(reps) == 2
+    assert reps[1].min_knee_angle == pytest.approx(89.0, abs=0.5)
+    assert phases[reps[1].bottom_frame] == SquatPhase.BOTTOM
+
+
+def test_incomplete_final_ascent_well_below_lockout_is_still_rejected():
+    """Rising only to 140 deg at clip end is NOT a completed rep."""
+    aborted = np.r_[np.linspace(165.0, 88.0, 30, endpoint=False), np.linspace(88.0, 140.0, 25)]
+    signal = np.r_[np.full(5, 165.0), aborted]
+    reps, phases = segment_squat_reps(signal, 30.0)
+    assert reps == []
+    assert phases[-1] == SquatPhase.UNKNOWN

@@ -147,6 +147,51 @@ def segment_squat_reps(
                     phases[hi + 1:i] = [SquatPhase.CONCENTRIC] * (i - hi - 1)
                 state = "standing"
                 start = i
+    # Recover a completed final rep that reaches a clear near-standing lockout
+    # (within 5 deg of standing_threshold) before the clip ends.
+    if state == "moving" and start is not None and start < n - 2:
+        bottom = start + int(np.argmin(knee[start:]))
+        if knee[bottom] < bottom_threshold and bottom < n - 1:
+            end_idx = bottom + 1 + int(np.argmax(knee[bottom + 1:]))
+            near_standing = max(bottom_threshold + 5.0, standing_threshold - 5.0)
+            descent_prom = float(knee[start] - knee[bottom])
+            ascent_prom = float(knee[end_idx] - knee[bottom])
+            if (
+                knee[end_idx] >= near_standing
+                and descent_prom >= prominence
+                and ascent_prom >= prominence
+            ):
+                dur_s = (end_idx - start) / fps
+                if dur_s < min_duration_s and short_motion_candidates is not None:
+                    short_motion_candidates.append({
+                        'start_frame': start,
+                        'bottom_frame': bottom,
+                        'end_frame': end_idx,
+                        'duration_s': dur_s,
+                    })
+                elif dur_s >= min_duration_s:
+                    lo = hi = bottom
+                    while lo > start and knee[lo - 1] <= knee[bottom] + pause_tolerance_deg:
+                        lo -= 1
+                    while hi < end_idx and knee[hi + 1] <= knee[bottom] + pause_tolerance_deg:
+                        hi += 1
+
+                    def maximum_eof(arr, _start=start, _end=end_idx + 1):
+                        if arr is None:
+                            return None
+                        segment = arr[_start:_end]
+                        valid = segment[np.isfinite(segment)]
+                        return float(np.max(valid)) if len(valid) else None
+
+                    at_bottom = None if trunk is None or not np.isfinite(trunk[bottom]) else float(trunk[bottom])
+                    reps.append(RepData(
+                        len(reps) + 1, start, bottom, end_idx, start / fps, bottom / fps, end_idx / fps,
+                        (bottom - start) / fps, (hi - lo) / fps, (end_idx - bottom) / fps,
+                        dur_s, float(knee[bottom]), maximum_eof(trunk), at_bottom,
+                        maximum_eof(toe), maximum_eof(heel)))
+                    phases[start:lo] = [SquatPhase.ECCENTRIC] * (lo - start)
+                    phases[lo:hi + 1] = [SquatPhase.BOTTOM] * (hi - lo + 1)
+                    phases[hi + 1:end_idx] = [SquatPhase.CONCENTRIC] * (end_idx - hi - 1)
     # Only standing frames are setup; aborted or incomplete motion stays unknown.
     for i in range(n):
         if phases[i] == SquatPhase.UNKNOWN and knee[i] >= standing_threshold:
