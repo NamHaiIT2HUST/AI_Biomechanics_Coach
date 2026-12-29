@@ -538,6 +538,12 @@ function StudioInner() {
   const activeRep = result?.reps.find((r) => r.rep_id === selectedRep) || result?.reps[0] || null;
   const inStudio = Boolean(result && viewMode === "studio");
   const activeStage = job?.status === "queued" ? 0 : Math.min(processingStages.length - 1, 1 + Math.floor(elapsedSec / 4));
+  const estimatedPct =
+    job?.status === "queued"
+      ? 12
+      : job?.status === "processing"
+      ? Math.min(95, Math.round(18 + 77 * (1 - Math.exp(-elapsedSec / 9.5))))
+      : 100;
   const videoUrl = job ? mediaUrlWithToken(`${API}/api/v1/analyses/${job.id}/video`, job.media_token) : "";
   const repSnapshotUrl = (repId: number) =>
     job ? mediaUrlWithToken(`${API}/api/v1/analyses/${job.id}/reps/${repId}/snapshot`, job.media_token) : "";
@@ -628,31 +634,95 @@ function StudioInner() {
 
               {job?.status === "queued" || job?.status === "processing" ? (
                 <section className="v2-card studio-proc-card panel-enter" aria-live="polite">
-                  <div className="processing-hero">
-                    <div className="spinner-ring" aria-hidden="true" />
-                    <div>
-                      <strong>{statusText[job.status]}</strong>
-                      <p>
-                        {lang === "en"
-                          ? "Extracting 33 MediaPipe Heavy landmarks and computing kinematics..."
-                          : "Đang trích xuất 33 khớp MediaPipe Heavy và tính toán động học..."}
-                      </p>
+                  {/* Top Header: Status + Filename + Live Percentage */}
+                  <div className="proc-v2-head">
+                    <div className="proc-v2-title-group">
+                      <div className="spinner-ring" aria-hidden="true" />
+                      <div className="proc-v2-copy">
+                        <strong>{statusText[job.status]}</strong>
+                        <span>
+                          {job.original_filename || file?.name || "video_squat.mp4"} · {elapsedSec}s
+                        </span>
+                      </div>
                     </div>
-                    <span className="elapsed-pill">{elapsedSec}s</span>
+                    <div className="proc-v2-pct-box">
+                      <strong>{estimatedPct}%</strong>
+                      <small>{lang === "en" ? "Estimated" : "Ước lượng"}</small>
+                    </div>
                   </div>
 
+                  {/* Full-width Luminous Progress Bar */}
+                  <div className="proc-v2-bar" role="progressbar" aria-valuenow={estimatedPct} aria-valuemin={0} aria-valuemax={100}>
+                    <div className="proc-v2-bar-fill" style={{ width: `${estimatedPct}%` }} />
+                  </div>
+
+                  {/* 4-Stage Pipeline Grid */}
                   <div className="stage-list">
                     {processingStages.map((label, idx) => (
                       <div
                         key={label}
                         className={`stage-item ${idx < activeStage ? "done" : idx === activeStage ? "active" : ""}`}
                       >
-                        <span className="stage-dot" />
+                        <span className="stage-step-ico" aria-hidden="true">
+                          {idx < activeStage ? "✓" : idx + 1}
+                        </span>
                         <span>{label}</span>
                       </div>
                     ))}
                   </div>
-                  <div className="skeleton-shimmer skeleton-video" />
+
+                  {/* Live CV Scanning Preview + Telemetry Panel (replaces blank box) */}
+                  <div className="proc-v2-stage">
+                    <div className="proc-v2-scanbox">
+                      {previewUrl ? (
+                        <video src={previewUrl} muted playsInline preload="metadata" />
+                      ) : (
+                        <div className="proc-v2-scan-fallback">
+                          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+                            <circle cx="12" cy="5" r="2.2" />
+                            <path d="M12 8v5m0 0-3.5 6m3.5-6 3.5 6M7 10.5l5 1 5-1" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </div>
+                      )}
+                      <div className="proc-v2-scanline" aria-hidden="true" />
+                      <span className="proc-v2-corner tl" aria-hidden="true" />
+                      <span className="proc-v2-corner tr" aria-hidden="true" />
+                      <span className="proc-v2-corner bl" aria-hidden="true" />
+                      <span className="proc-v2-corner br" aria-hidden="true" />
+                      <span className="proc-v2-scan-tag">POSE SCANNING</span>
+                    </div>
+
+                    <div className="proc-v2-telemetry">
+                      <div className="proc-tel-row">
+                        <span>{lang === "en" ? "Current stage" : "Bước đang chạy"}</span>
+                        <strong>{processingStages[activeStage]}</strong>
+                      </div>
+                      <div className="proc-tel-row">
+                        <span>{lang === "en" ? "Pose engine" : "Mô hình nhận diện"}</span>
+                        <strong>MediaPipe Heavy · 33 {lang === "en" ? "joints" : "khớp"}</strong>
+                      </div>
+                      <div className="proc-tel-row">
+                        <span>{lang === "en" ? "Camera profile" : "Góc quay"}</span>
+                        <strong>
+                          {cameraView === "side_90deg"
+                            ? lang === "en"
+                              ? "Side 90°"
+                              : "Bên hông 90°"
+                            : cameraView === "front_0deg"
+                            ? lang === "en"
+                              ? "Front 0°"
+                              : "Trực diện 0°"
+                            : lang === "en"
+                            ? "Auto"
+                            : "Tự động"}
+                        </strong>
+                      </div>
+                      <div className="proc-tel-row">
+                        <span>{lang === "en" ? "Processing mode" : "Chế độ xử lý"}</span>
+                        <strong>{lang === "en" ? "100% Local · CPU" : "100% Cục bộ · Riêng tư"}</strong>
+                      </div>
+                    </div>
+                  </div>
                 </section>
               ) : (
                 <form className="v2-card studio-upload-card" onSubmit={submit}>
