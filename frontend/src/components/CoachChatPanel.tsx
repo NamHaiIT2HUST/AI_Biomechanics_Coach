@@ -435,17 +435,30 @@ export function CoachChatPanel({ analysisId, onSeekRep }: Props) {
               );
             })
           )}
-          {sending && <div className="coach-typing">HLV AI 3D đang tra cứu số đo JSON và tổng hợp câu trả lời...</div>}
+          {sending && (
+            <div className="coach-typing-bubble">
+              <span className="coach-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span>HLV AI đang đọc số đo &amp; tổng hợp câu trả lời...</span>
+            </div>
+          )}
         </div>
       )}
 
       {quickPrompts.length > 0 && (
-        <div className="coach-quick-row">
-          {quickPrompts.map((q) => (
-            <button key={q} type="button" className="coach-quick-btn" disabled={sending} onClick={() => sendQuestion(q)}>
-              {q}
-            </button>
-          ))}
+        <div className="coach-quick-wrap">
+          <span className="coach-quick-lbl">Gợi ý hỏi nhanh</span>
+          <div className="coach-quick-row">
+            {quickPrompts.map((q) => (
+              <button key={q} type="button" className="coach-quick-btn" disabled={sending} onClick={() => sendQuestion(q)}>
+                <span>{q}</span>
+                <i aria-hidden="true">↗</i>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -456,7 +469,7 @@ export function CoachChatPanel({ analysisId, onSeekRep }: Props) {
       )}
 
       <form
-        className="coach-input-row"
+        className="coach-composer"
         onSubmit={(e) => {
           e.preventDefault();
           sendQuestion(input);
@@ -464,14 +477,23 @@ export function CoachChatPanel({ analysisId, onSeekRep }: Props) {
       >
         <input
           type="text"
-          className="text-input"
-          placeholder="Hỏi HLV AI (VD: Vì sao rep này bị cảnh báo?)..."
+          className="coach-composer-input"
+          placeholder="Nhập câu hỏi cho HLV AI (VD: Vì sao Rep 2 bị cảnh báo?)..."
           value={input}
           disabled={sending}
           onChange={(e) => setInput(e.target.value)}
         />
-        <button type="submit" className="app-btn-primary" disabled={sending || !input.trim()}>
-          Gửi
+        <button
+          type="submit"
+          className="coach-send-btn"
+          disabled={sending || !input.trim()}
+          aria-label="Gửi câu hỏi"
+        >
+          <span>Gửi</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <line x1="12" y1="19" x2="12" y2="5" />
+            <polyline points="5 12 12 5 19 12" />
+          </svg>
         </button>
       </form>
     </div>

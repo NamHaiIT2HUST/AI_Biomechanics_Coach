@@ -4188,3 +4188,198 @@ html,body{max-width:100%;overflow-x:clip}
   flex:none;
 }
 .coach-md-spacer{height:5px}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   GLOBAL TACTILE BUTTON ELEVATION & FRIENDLY AI COACH COMPOSER UX
+   ══════════════════════════════════════════════════════════════════════════ */
+/* Make every primary, secondary, and utility button clearly pop from cards */
+.app-shell-v2 .app-btn-primary,.app-shell-v2 .primary{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 4px 14px rgba(216,243,112,.22);
+}
+.app-shell-v2.app-light .app-btn-primary,.app-shell-v2.app-light .primary{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 12px rgba(22,79,55,.2);
+}
+
+.app-shell-v2 .app-btn-ghost,.app-shell-v2 .top-btn,.app-shell-v2 .pb-btn,.app-shell-v2 .app-lang-btn,.app-shell-v2 .app-icon-btn,.app-shell-v2 .tlog-date-trigger,.app-shell-v2 .coach-refresh-btn{
+  background:rgba(255,255,255,.055);
+  border-color:rgba(255,255,255,.17);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 2px 6px rgba(0,0,0,.18);
+  color:var(--app-ink);
+}
+.app-shell-v2.app-light .app-btn-ghost,.app-shell-v2.app-light .top-btn,.app-shell-v2.app-light .pb-btn,.app-shell-v2.app-light .app-lang-btn,.app-shell-v2.app-light .app-icon-btn,.app-shell-v2.app-light .tlog-date-trigger,.app-shell-v2.app-light .coach-refresh-btn{
+  background:#fff;
+  border-color:#c2d7c7;
+  box-shadow:0 1px 3px rgba(16,42,30,.07);
+}
+.app-shell-v2 .coach3d-voice-btn{
+  background:rgba(255,255,255,.1);
+  border-color:rgba(255,255,255,.26);
+  box-shadow:0 2px 8px rgba(0,0,0,.2);
+}
+.app-shell-v2 .v2-act-open{
+  background:rgba(216,243,112,.14);
+  border-color:rgba(216,243,112,.34);
+  box-shadow:0 2px 6px rgba(0,0,0,.15);
+}
+
+/* Elevated Coach Sub-Tabs */
+.app-shell-v2 .coach-subtabs{
+  background:rgba(255,255,255,.04);
+  border-color:rgba(255,255,255,.14);
+  padding:4px;
+}
+.app-shell-v2 .coach-subtabs button.active{
+  background:var(--app-accent);
+  color:var(--app-accent-ink);
+  border-color:var(--app-accent);
+  font-weight:800;
+  box-shadow:0 3px 10px rgba(216,243,112,.22);
+}
+.app-shell-v2.app-light .coach-subtabs button.active{
+  background:#194e37;
+  color:#fff;
+  border-color:#194e37;
+  box-shadow:0 3px 10px rgba(22,79,55,.18);
+}
+
+/* Distinct Friendly Chat Bubbles & Typing Dots */
+.app-shell-v2 .coach-bubble.assistant{
+  background:rgba(255,255,255,.035);
+  border:1px solid rgba(255,255,255,.1);
+  border-left:2.5px solid var(--app-accent);
+  border-radius:12px;
+}
+.app-shell-v2.app-light .coach-bubble.assistant{
+  background:#f6faf7;
+  border-color:#d4e4d7;
+  border-left:2.5px solid #194e37;
+}
+.app-shell-v2 .coach-bubble.user{
+  background:linear-gradient(135deg, rgba(216,243,112,.2) 0%, rgba(52,211,153,.16) 100%);
+  border:1px solid rgba(216,243,112,.36);
+  color:#f4fbf6;
+  margin-left:28px;
+  border-radius:14px 14px 4px 14px;
+}
+.app-shell-v2.app-light .coach-bubble.user{
+  background:#194e37;
+  border-color:#194e37;
+  color:#fff;
+}
+
+.coach-typing-bubble{
+  display:inline-flex;
+  align-items:center;
+  gap:9px;
+  padding:9px 13px;
+  border-radius:11px;
+  background:rgba(216,243,112,.08);
+  border:1px solid rgba(216,243,112,.24);
+  color:var(--app-ink);
+  font-size:12.5px;
+  font-weight:600;
+  width:fit-content;
+}
+.coach-dots{display:inline-flex;gap:4px;align-items:center}
+.coach-dots i{
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--app-accent);
+  animation:chibiThink .95s ease-in-out infinite;
+}
+.coach-dots i:nth-child(2){animation-delay:.18s}
+.coach-dots i:nth-child(3){animation-delay:.36s}
+
+/* Tactile Quick Prompts */
+.coach-quick-wrap{display:grid;gap:6px}
+.coach-quick-lbl{
+  font:800 10px Manrope,sans-serif;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  color:var(--app-muted);
+  opacity:.78;
+}
+.app-shell-v2 .coach-quick-btn{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  width:100%;
+  padding:8px 12px;
+  border-radius:10px;
+  background:rgba(255,255,255,.045);
+  border:1px solid rgba(255,255,255,.15);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+  color:var(--app-ink);
+  font:600 12px Manrope,sans-serif;
+  text-align:left;
+  cursor:pointer;
+}
+.app-shell-v2 .coach-quick-btn i{
+  font-style:normal;
+  color:var(--app-accent);
+  font-weight:800;
+  flex:none;
+  transition:transform .16s ease;
+}
+.app-shell-v2 .coach-quick-btn:hover:not(:disabled) i{transform:translate(2px,-2px)}
+.app-shell-v2.app-light .coach-quick-btn{
+  background:#fff;
+  border-color:#c6dccb;
+  color:#132d22;
+}
+
+/* Unified ChatGPT / Claude Style Rounded Composer */
+.coach-composer{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:6px 6px 6px 13px;
+  border-radius:13px;
+  background:var(--app-surface-2);
+  border:1px solid rgba(255,255,255,.2);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 4px 14px rgba(0,0,0,.22);
+  transition:border-color .18s ease,box-shadow .18s ease;
+}
+.coach-composer:focus-within{
+  border-color:var(--app-accent);
+  box-shadow:0 0 0 2px rgba(216,243,112,.18),0 6px 16px rgba(0,0,0,.24);
+}
+.app-shell-v2.app-light .coach-composer{
+  background:#fff;
+  border-color:#bdd5c2;
+  box-shadow:0 2px 10px rgba(16,42,30,.06);
+}
+.coach-composer-input{
+  flex:1;
+  min-width:0;
+  border:0;
+  background:transparent;
+  color:var(--app-ink);
+  font:500 13px Manrope,sans-serif;
+  outline:none;
+  padding:6px 0;
+}
+.coach-composer-input::placeholder{color:var(--app-muted);opacity:.78}
+.coach-send-btn{
+  appearance:none;
+  flex:none;
+  height:34px;
+  padding:0 13px;
+  border:0;
+  border-radius:9px;
+  background:var(--app-accent);
+  color:var(--app-accent-ink);
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font:800 12.5px Manrope,sans-serif;
+  cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 3px 10px rgba(216,243,112,.26);
+  transition:transform .14s ease,filter .15s ease,opacity .15s ease;
+}
+.coach-send-btn:hover:not(:disabled){filter:brightness(1.06);transform:translateY(-1px)}
+.coach-send-btn:active:not(:disabled){transform:scale(.96)}
+.coach-send-btn:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
