@@ -136,6 +136,7 @@ def seed_demo_data(store: AnalysisStore) -> None:
             full_name='Quản trị viên Hệ thống',
             password_hash=hash_password('Admin123!'),
             fitness_level='advanced',
+            profile_completed=True,
             role='admin',
         )
 
@@ -147,7 +148,10 @@ def seed_demo_data(store: AnalysisStore) -> None:
             full_name='Nguyễn Minh Anh',
             password_hash=hash_password('User123!'),
             height_cm=172.0,
+            weight_kg=66.5,
             fitness_level='beginner',
+            training_goal='technique',
+            profile_completed=True,
             role='user',
         )
         _insert_seeded_session(
@@ -184,6 +188,9 @@ def seed_demo_data(store: AnalysisStore) -> None:
             ),
         )
 
+    elif user1.get('weight_kg') is None:
+        store.update_user_profile(user1['id'], weight_kg=66.5, training_goal='technique', profile_completed=True)
+
     # 3. Demo User 2 (intermediate athlete with trunk lean + fatigue signal)
     user2 = store.get_user_by_email('athlete2@biomechanics.local')
     if user2 is None:
@@ -192,7 +199,10 @@ def seed_demo_data(store: AnalysisStore) -> None:
             full_name='Trần Hoàng Nam',
             password_hash=hash_password('User123!'),
             height_cm=178.0,
+            weight_kg=76.0,
             fitness_level='intermediate',
+            training_goal='strength',
+            profile_completed=True,
             role='user',
         )
         _insert_seeded_session(
@@ -217,3 +227,5 @@ def seed_demo_data(store: AnalysisStore) -> None:
                 fatigue=True,
             ),
         )
+    elif user2.get('weight_kg') is None:
+        store.update_user_profile(user2['id'], weight_kg=76.0, training_goal='strength', profile_completed=True)

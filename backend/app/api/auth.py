@@ -12,6 +12,7 @@ from app.services.auth import hash_password, normalize_email, verify_password
 
 router = APIRouter(prefix='/api/v1/auth', tags=['auth'])
 FitnessLevel = Literal['beginner', 'intermediate', 'advanced']
+TrainingGoal = Literal['technique', 'strength', 'mobility', 'hypertrophy']
 UserRole = Literal['user', 'admin']
 
 
@@ -20,7 +21,11 @@ class UserPublic(BaseModel):
     email: str
     full_name: str
     height_cm: float | None = None
+    weight_kg: float | None = None
     fitness_level: FitnessLevel = 'beginner'
+    training_goal: TrainingGoal = 'technique'
+    injury_notes: str | None = None
+    profile_completed: bool = False
     role: UserRole = 'user'
     created_at: str
 
@@ -35,8 +40,11 @@ class RegisterRequest(BaseModel):
     email: str
     password: str
     full_name: str = Field(min_length=1, max_length=100)
-    height_cm: float | None = Field(default=None, ge=100.0, le=250.0)
+    height_cm: float | None = Field(default=None, ge=100.0, le=250.0, allow_inf_nan=False)
+    weight_kg: float | None = Field(default=None, ge=25.0, le=300.0, allow_inf_nan=False)
     fitness_level: FitnessLevel = 'beginner'
+    training_goal: TrainingGoal = 'technique'
+    injury_notes: str | None = Field(default=None, max_length=200)
 
 
 class LoginRequest(BaseModel):
@@ -46,8 +54,12 @@ class LoginRequest(BaseModel):
 
 class UpdateProfileRequest(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=100)
-    height_cm: float | None = Field(default=None, ge=100.0, le=250.0)
+    height_cm: float | None = Field(default=None, ge=100.0, le=250.0, allow_inf_nan=False)
+    weight_kg: float | None = Field(default=None, ge=25.0, le=300.0, allow_inf_nan=False)
     fitness_level: FitnessLevel | None = None
+    training_goal: TrainingGoal | None = None
+    injury_notes: str | None = Field(default=None, max_length=200)
+    profile_completed: bool | None = None
 
 
 class ChangePasswordRequest(BaseModel):
@@ -56,12 +68,19 @@ class ChangePasswordRequest(BaseModel):
 
 
 def to_user_public(row: dict) -> UserPublic:
+    goal = row.get('training_goal') or 'technique'
+    if goal not in ('technique', 'strength', 'mobility', 'hypertrophy'):
+        goal = 'technique'
     return UserPublic(
         id=row['id'],
         email=row['email'],
         full_name=row['full_name'],
         height_cm=row.get('height_cm'),
+        weight_kg=row.get('weight_kg'),
         fitness_level=row.get('fitness_level') or 'beginner',
+        training_goal=goal,
+        injury_notes=row.get('injury_notes'),
+        profile_completed=bool(row.get('profile_completed', 0)) or (row.get('role') == 'admin'),
         role=row.get('role') or 'user',
         created_at=row['created_at'],
     )
@@ -124,13 +143,19 @@ def register(payload: RegisterRequest, request: Request):
     if store.get_user_by_email(email) is not None:
         raise HTTPException(status_code=409, detail='Email này đã được đăng ký.')
 
+    cleaned_notes = (payload.injury_notes or '').strip() or None
+    completed = bool(payload.height_cm is not None and payload.weight_kg is not None)
     try:
         user = store.create_user(
             email=email,
             full_name=full_name,
             password_hash=pw_hash,
             height_cm=payload.height_cm,
+            weight_kg=payload.weight_kg,
             fitness_level=payload.fitness_level,
+            training_goal=payload.training_goal,
+            injury_notes=cleaned_notes,
+            profile_completed=completed,
         )
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail='Email này đã được đăng ký.') from exc
@@ -201,11 +226,20 @@ def update_me(payload: UpdateProfileRequest, request: Request):
     if cleaned_name is not None and not cleaned_name:
         raise HTTPException(status_code=422, detail='Họ và tên không được để trống.')
     height_arg = payload.height_cm if 'height_cm' in payload.model_fields_set else _UNSET
+    weight_arg = payload.weight_kg if 'weight_kg' in payload.model_fields_set else _UNSET
+    if 'injury_notes' in payload.model_fields_set:
+        notes_arg = (payload.injury_notes or '').strip() or None
+    else:
+        notes_arg = _UNSET
     updated = request.app.state.analysis_store.update_user_profile(
         user['id'],
         full_name=cleaned_name,
         height_cm=height_arg,
+        weight_kg=weight_arg,
         fitness_level=payload.fitness_level,
+        training_goal=payload.training_goal,
+        injury_notes=notes_arg,
+        profile_completed=payload.profile_completed,
     )
     return to_user_public(updated)
 

@@ -44,6 +44,8 @@ class AnalysisSummaryItem(BaseModel):
     created_at: str
     updated_at: str
     camera_view: str
+    exercise_id: str = 'squat'
+    source_type: Literal['video', 'live'] = 'video'
     original_filename: str | None = None
     outcome: str | None = None
     detected_rep_count: int = 0
@@ -165,12 +167,17 @@ def _summarize_row(row: dict) -> AnalysisSummaryItem:
         if rule.get('status') == 'finding'
     )
 
+    source_type: Literal['video', 'live'] = 'live' if res.get('source') == 'live_webcam' else 'video'
+    exercise_id = str(res.get('exercise_id') or 'squat')
+
     return AnalysisSummaryItem(
         id=row['id'],
         status=row['status'],
         created_at=row['created_at'],
         updated_at=row['updated_at'],
         camera_view=row['camera_view'],
+        exercise_id=exercise_id,
+        source_type=source_type,
         original_filename=row.get('original_filename') or video_info.get('filename'),
         outcome=res.get('outcome'),
         detected_rep_count=int(res.get('detected_rep_count') or 0),

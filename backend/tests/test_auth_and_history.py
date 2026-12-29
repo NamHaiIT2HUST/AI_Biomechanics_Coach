@@ -201,3 +201,63 @@ def test_user_history_dashboard_and_ownership_isolation(tmp_path):
         # User A can delete their own analysis
         assert client.delete(f'/api/v1/analyses/{target_id}', headers=headers_a).status_code == 204
         assert client.get('/api/v1/analyses', headers=headers_a).json()['total'] == 1
+
+
+
+def test_profile_setup_weight_goals_and_source_type(tmp_path):
+    app = create_app(storage_dir=tmp_path / 'store', runner=_fake_runner(89.0, 33.0))
+    with TestClient(app) as client:
+        reg = client.post(
+            '/api/v1/auth/register',
+            json={
+                'email': 'newbie@example.com',
+                'password': 'password123',
+                'full_name': 'New Lifter',
+            },
+        )
+        assert reg.status_code == 201
+        user = reg.json()['user']
+        token = reg.json()['access_token']
+        headers = {'Authorization': f'Bearer {token}'}
+        assert user['profile_completed'] is False
+        assert user['weight_kg'] is None
+        assert user['training_goal'] == 'technique'
+
+        # Complete profile with height, weight, goal, and injury notes
+        patched = client.patch(
+            '/api/v1/auth/me',
+            headers=headers,
+            json={
+                'height_cm': 174.5,
+                'weight_kg': 70.2,
+                'fitness_level': 'intermediate',
+                'training_goal': 'mobility',
+                'injury_notes': 'Cổ chân hơi cứng',
+                'profile_completed': True,
+            },
+        )
+        assert patched.status_code == 200
+        u2 = patched.json()
+        assert u2['height_cm'] == 174.5
+        assert u2['weight_kg'] == 70.2
+        assert u2['training_goal'] == 'mobility'
+        assert u2['injury_notes'] == 'Cổ chân hơi cứng'
+        assert u2['profile_completed'] is True
+
+        # Save a live webcam session and verify source_type='live' & exercise_id='squat'
+        live_res = client.post(
+            '/api/v1/analyses/live-session',
+            headers=headers,
+            json={
+                'duration_s': 15.0,
+                'reps': [
+                    {'min_knee_angle': 92.0, 'trunk_lean_at_bottom': 34.0},
+                    {'min_knee_angle': 94.0, 'trunk_lean_at_bottom': 36.0},
+                ],
+            },
+        )
+        assert live_res.status_code == 201
+        hist = client.get('/api/v1/analyses', headers=headers).json()
+        assert hist['total'] == 1
+        assert hist['items'][0]['source_type'] == 'live'
+        assert hist['items'][0]['exercise_id'] == 'squat'

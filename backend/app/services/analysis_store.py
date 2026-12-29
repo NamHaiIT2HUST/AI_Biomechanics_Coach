@@ -36,7 +36,11 @@ class AnalysisStore:
                 full_name TEXT NOT NULL,
                 password_hash TEXT NOT NULL,
                 height_cm REAL,
+                weight_kg REAL,
                 fitness_level TEXT NOT NULL DEFAULT 'beginner',
+                training_goal TEXT NOT NULL DEFAULT 'technique',
+                injury_notes TEXT,
+                profile_completed INTEGER NOT NULL DEFAULT 0,
                 role TEXT NOT NULL DEFAULT 'user',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
@@ -66,6 +70,14 @@ class AnalysisStore:
             }
             if 'role' not in user_cols:
                 conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
+            if 'weight_kg' not in user_cols:
+                conn.execute('ALTER TABLE users ADD COLUMN weight_kg REAL')
+            if 'training_goal' not in user_cols:
+                conn.execute("ALTER TABLE users ADD COLUMN training_goal TEXT NOT NULL DEFAULT 'technique'")
+            if 'injury_notes' not in user_cols:
+                conn.execute('ALTER TABLE users ADD COLUMN injury_notes TEXT')
+            if 'profile_completed' not in user_cols:
+                conn.execute('ALTER TABLE users ADD COLUMN profile_completed INTEGER NOT NULL DEFAULT 1')
             existing_cols = {
                 row['name'] for row in conn.execute('PRAGMA table_info(analyses)').fetchall()
             }
@@ -109,16 +121,37 @@ class AnalysisStore:
         full_name: str,
         password_hash: str,
         height_cm: float | None = None,
+        weight_kg: float | None = None,
         fitness_level: str = 'beginner',
+        training_goal: str = 'technique',
+        injury_notes: str | None = None,
+        profile_completed: bool = False,
         role: str = 'user',
     ) -> dict:
         user_id = str(uuid4())
         ts = now()
+        completed_int = 1 if (profile_completed or role == 'admin') else 0
         with self.connect() as conn:
             conn.execute(
-                '''INSERT INTO users (id, email, full_name, password_hash, height_cm, fitness_level, role, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                (user_id, email, full_name, password_hash, height_cm, fitness_level, role, ts, ts),
+                '''INSERT INTO users
+                   (id, email, full_name, password_hash, height_cm, weight_kg, fitness_level,
+                    training_goal, injury_notes, profile_completed, role, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                (
+                    user_id,
+                    email,
+                    full_name,
+                    password_hash,
+                    height_cm,
+                    weight_kg,
+                    fitness_level,
+                    training_goal,
+                    injury_notes,
+                    completed_int,
+                    role,
+                    ts,
+                    ts,
+                ),
             )
             row = conn.execute('SELECT * FROM users WHERE id=?', (user_id,)).fetchone()
         return dict(row)
@@ -147,18 +180,34 @@ class AnalysisStore:
         *,
         full_name: str | None = None,
         height_cm: float | None | object = _UNSET,
+        weight_kg: float | None | object = _UNSET,
         fitness_level: str | None = None,
+        training_goal: str | None = None,
+        injury_notes: str | None | object = _UNSET,
+        profile_completed: bool | None = None,
     ) -> dict | None:
         current = self.get_user_by_id(user_id)
         if current is None:
             return None
         new_name = full_name if full_name is not None else current['full_name']
         new_height = current['height_cm'] if height_cm is _UNSET else height_cm
+        new_weight = current.get('weight_kg') if weight_kg is _UNSET else weight_kg
         new_level = fitness_level if fitness_level is not None else current['fitness_level']
+        new_goal = training_goal if training_goal is not None else (current.get('training_goal') or 'technique')
+        new_notes = current.get('injury_notes') if injury_notes is _UNSET else injury_notes
+        if profile_completed is not None:
+            new_completed = 1 if profile_completed else 0
+        elif new_height is not None and new_weight is not None:
+            new_completed = 1
+        else:
+            new_completed = int(current.get('profile_completed') or 0)
         with self.connect() as conn:
             conn.execute(
-                'UPDATE users SET full_name=?, height_cm=?, fitness_level=?, updated_at=? WHERE id=?',
-                (new_name, new_height, new_level, now(), user_id),
+                '''UPDATE users
+                   SET full_name=?, height_cm=?, weight_kg=?, fitness_level=?,
+                       training_goal=?, injury_notes=?, profile_completed=?, updated_at=?
+                   WHERE id=?''',
+                (new_name, new_height, new_weight, new_level, new_goal, new_notes, new_completed, now(), user_id),
             )
             row = conn.execute('SELECT * FROM users WHERE id=?', (user_id,)).fetchone()
         return dict(row) if row is not None else None
