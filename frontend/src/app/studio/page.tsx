@@ -1001,7 +1001,7 @@ function StudioInner() {
               <div className="studio-strip-v2">
                 <div className="studio-head-left">
                   <div className="studio-mini-score">
-                    <FormScoreRing score={sessionScore} size={52} />
+                    <FormScoreRing score={sessionScore} size={58} />
                   </div>
                   <div className="studio-file">
                     <div className="studio-file-top">

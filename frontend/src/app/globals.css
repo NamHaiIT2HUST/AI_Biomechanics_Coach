@@ -3853,6 +3853,8 @@ html,body{max-width:100%;overflow-x:clip}
 .studio-mini-score{flex:none}
 .studio-mini-score .score-ring-wrap{gap:0}
 .studio-mini-score .score-ring-meta{display:none}
+.studio-mini-score .score-ring-center strong{font-size:15px;line-height:1}
+.studio-mini-score .score-ring-center span{font-size:8.5px;margin-top:1px}
 .studio-file-top{
   display:flex;
   align-items:center;
