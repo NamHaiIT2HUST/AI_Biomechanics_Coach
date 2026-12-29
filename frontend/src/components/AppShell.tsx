@@ -15,7 +15,14 @@ type AppShellProps = {
   children: (ctx: { user: User; setUser: (u: User) => void }) => ReactNode;
 };
 
-type NavItem = { href: string; label: string; short: string; icon: ReactNode };
+type NavItem = {
+  href: string;
+  label: string;
+  sub: string;
+  short: string;
+  icon: ReactNode;
+  badge?: "live";
+};
 
 const ICONS = {
   admin: (
@@ -121,13 +128,44 @@ export function AppShell({
   const navItems: NavItem[] =
     user.role === "admin"
       ? [
-          { href: "/admin", label: "Quản trị học viên", short: "Quản trị", icon: ICONS.admin },
-          { href: "/studio", label: "Studio thử nghiệm", short: "Studio", icon: ICONS.studio },
+          {
+            href: "/admin",
+            label: "Quản trị học viên",
+            sub: "Thống kê ẩn danh · Zero PII",
+            short: "Quản trị",
+            icon: ICONS.admin,
+          },
+          {
+            href: "/studio",
+            label: "Studio thử nghiệm",
+            sub: "Kiểm thử video & HLV AI",
+            short: "Studio",
+            icon: ICONS.studio,
+          },
         ]
       : [
-          { href: "/dashboard", label: "Tổng quan", short: "Tổng quan", icon: ICONS.dashboard },
-          { href: "/studio", label: "Phân tích video", short: "Studio", icon: ICONS.studio },
-          { href: "/live", label: "Gương Live", short: "Live", icon: ICONS.live },
+          {
+            href: "/dashboard",
+            label: "Tổng quan",
+            sub: "Tiến độ & lịch sử tập",
+            short: "Tổng quan",
+            icon: ICONS.dashboard,
+          },
+          {
+            href: "/studio",
+            label: "Phân tích video",
+            sub: "Tải clip · Khung xương & AI",
+            short: "Phân tích",
+            icon: ICONS.studio,
+          },
+          {
+            href: "/live",
+            label: "Gương tập Live",
+            sub: "Webcam thời gian thực",
+            short: "Gương Live",
+            icon: ICONS.live,
+            badge: "live",
+          },
         ];
 
   const activeIdx = navItems.findIndex((item) => item.href === pathname);
@@ -146,16 +184,16 @@ export function AppShell({
           <BrandLogo size={36} />
           <div>
             <strong className="app-brand-name">BIOMECHANICS</strong>
-            <small className="app-brand-sub">{user.role === "admin" ? "ADMIN CONSOLE" : "AI COACH"}</small>
+            <small className="app-brand-sub">{user.role === "admin" ? "QUẢN TRỊ HỆ THỐNG" : "HLV CƠ SINH HỌC AI"}</small>
           </div>
         </Link>
 
-        <div className="app-nav-group-label">{user.role === "admin" ? "QUẢN TRỊ" : "KHÔNG GIAN TẬP"}</div>
+        <div className="app-nav-group-label">{user.role === "admin" ? "ĐIỀU HÀNH" : "KHÔNG GIAN TẬP"}</div>
         <nav className="app-nav-v2" aria-label="Điều hướng chính">
           {activeIdx >= 0 && (
             <span
               className="app-nav-slider-v2"
-              style={{ transform: `translateY(${activeIdx * 48}px)` }}
+              style={{ transform: `translateY(${activeIdx * 60}px)` }}
               aria-hidden="true"
             />
           )}
@@ -166,12 +204,27 @@ export function AppShell({
               className={`app-nav-link-v2 ${pathname === item.href ? "active" : ""}`}
             >
               <span className="app-nav-ico">{item.icon}</span>
-              <span>{item.label}</span>
+              <span className="app-nav-text">
+                <span className="app-nav-title-row">
+                  <strong>{item.label}</strong>
+                  {item.badge === "live" && <i className="app-nav-live-dot" aria-hidden="true" />}
+                </span>
+                <small>{item.sub}</small>
+              </span>
             </Link>
           ))}
         </nav>
 
         <div className="app-sidebar-footer">
+          <div className="app-scope-card">
+            <div className="app-scope-top">
+              <span className="app-scope-dot" aria-hidden="true" />
+              <strong>Squat · v1.0</strong>
+              <span className="app-scope-pill">Cục bộ</span>
+            </div>
+            <p>MediaPipe 33 khớp · Tối ưu góc quay ngang 90°</p>
+          </div>
+
           <Link href="/" className="app-nav-link-v2 quiet">
             <span className="app-nav-ico">{ICONS.home}</span>
             <span>Trang giới thiệu</span>
@@ -197,7 +250,7 @@ export function AppShell({
       <div className="app-main-col">
         <header className="app-topbar-v2">
           <div className="app-crumb">
-            <span>{user.role === "admin" ? "ADMIN" : "APP"}</span>
+            <span>{user.role === "admin" ? "QUẢN TRỊ" : "LUYỆN TẬP"}</span>
             <i>/</i>
             <b>{breadcrumb}</b>
           </div>

@@ -25,7 +25,9 @@ const COPY = {
       { id: "roadmap", label: "Lộ trình" },
     ],
     login: "Đăng nhập / Đăng ký",
-    dashboard: "Dashboard",
+    dashboard: "Không gian tập",
+    admin: "Quản trị",
+    brandSub: "NỀN TẢNG CƠ SINH HỌC AI",
     heroBadge: "AI BIOMECHANICS COACH • SQUAT v1.0",
     heroTitle1: "AI Biomechanics Coach ",
     heroTitleGrad: "for Squat",
@@ -43,30 +45,30 @@ const COPY = {
     benDesc: "Không cần biết chuyên sâu về cơ sinh học — mọi chỉ số đều được trực quan hóa để hiểu ngay trong 5 giây.",
     benefits: [
       {
-        code: "REP COUNT",
+        code: "ĐẾM REP",
         title: "Đếm số Rep & Tách pha",
         metric: "Hạ xuống · Đáy · Đẩy lên",
         desc: "Tự động phát hiện từng rep hoàn chỉnh, đo thời gian từng pha và đánh dấu mốc đáy trên dòng thời gian video.",
         accent: "accent-lime",
       },
       {
-        code: "KNEE ANGLE",
+        code: "GÓC GỐI",
         title: "Góc gối tại điểm đáy",
         metric: "Tham chiếu ≤ 100°",
         desc: "Đo góc gập gối nhỏ nhất của mỗi rep giúp bạn biết mình đã xuống đủ sâu hay còn hơi nông.",
         accent: "accent-emerald",
       },
       {
-        code: "TRUNK LEAN",
+        code: "NGẢ THÂN",
         title: "Độ ngả thân người",
         metric: "Tham chiếu ≤ 45°",
         desc: "Đo độ nghiêng lưng so với trục thẳng đứng, kết hợp so sánh thân–ống chân và dấu hiệu mỏi cuối set.",
         accent: "accent-cyan",
       },
       {
-        code: "OVERLAY & AI",
+        code: "KHUNG XƯƠNG & AI",
         title: "Khung xương & HLV AI",
-        metric: "Live Canvas + Chat 1-1",
+        metric: "Khung xương trực tiếp + Chat 1-1",
         desc: "Vẽ khung xương đổi màu trực tiếp trên video, xuất ảnh chụp đáy rep và hỏi đáp 1-1 với HLV AI 3D.",
         accent: "accent-lime",
       },
@@ -147,6 +149,8 @@ const COPY = {
     ],
     login: "Sign in / Sign up",
     dashboard: "Dashboard",
+    admin: "Admin",
+    brandSub: "AI BIOMECHANICS PLATFORM",
     heroBadge: "AI BIOMECHANICS COACH • SQUAT v1.0",
     heroTitle1: "AI Biomechanics Coach ",
     heroTitleGrad: "for Squat",
@@ -401,7 +405,7 @@ export default function LandingPage() {
             <BrandLogo size={40} />
             <div>
               <strong className="lp-brand-title">BIOMECHANICS COACH</strong>
-              <small className="lp-brand-sub">AI FITNESS PLATFORM</small>
+              <small className="lp-brand-sub">{t.brandSub}</small>
             </div>
           </Link>
 
@@ -465,7 +469,7 @@ export default function LandingPage() {
             <span className="lp-nav-sep" aria-hidden="true" />
 
             <Link href={user ? (user.role === "admin" ? "/admin" : "/dashboard") : "/login"} className="lp-nav-cta-pro">
-              <span>{user ? (user.role === "admin" ? "Admin" : t.dashboard) : t.login}</span>
+              <span>{user ? (user.role === "admin" ? t.admin : t.dashboard) : t.login}</span>
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="M3.5 8h9m0 0-3.5-3.5M12.5 8 9 11.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
