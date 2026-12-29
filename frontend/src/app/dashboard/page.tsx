@@ -877,8 +877,15 @@ function DashboardContent({
           </div>
 
           <div className="v2-head-actions">
-            <button type="button" className="app-btn-ghost" onClick={() => setShowOnboarding(true)}>
-              {isEn ? "? Guide" : "? Hướng dẫn"}
+            <button type="button" className="app-btn-ghost guide-trigger-btn" onClick={() => setShowOnboarding(true)}>
+              <span className="guide-ico-wrap" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="9.5" />
+                  <path d="M9.4 9.5a2.7 2.7 0 0 1 5.1.9c0 1.7-2.5 2.2-2.5 3.6" />
+                  <circle cx="12" cy="17.2" r="0.8" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
+              <span>{isEn ? "Guide" : "Hướng dẫn"}</span>
             </button>
             <Link href="/studio" className="app-btn-primary">
               {isEn ? "+ Analyze Video" : "+ Phân tích video"}

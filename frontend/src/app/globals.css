@@ -2896,3 +2896,8 @@ html,body{max-width:100%;overflow-x:clip}
 .day-cal-mini strong{font:800 15px Manrope,sans-serif;color:var(--app-ink);line-height:1.05}
 .day-cal-mini span{font-size:8.5px;font-weight:800;letter-spacing:.06em;color:var(--app-accent)}
 .day-log-body .day-sessions-stack{margin-top:11px}
+
+/* Sleek SVG Guide button icon */
+.guide-trigger-btn{gap:7px}
+.guide-ico-wrap{display:grid;place-items:center;color:var(--app-accent);transition:transform .2s cubic-bezier(.22,1,.36,1)}
+.guide-trigger-btn:hover .guide-ico-wrap{transform:scale(1.12) rotate(-8deg)}
