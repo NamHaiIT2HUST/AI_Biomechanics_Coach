@@ -7,19 +7,22 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   repo-hygiene-security:
-    name: Repo Hygiene & Secret Guard
+    name: Repo Hygiene, Secret Scanner & Config Guard
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Ensure secrets and heavy artifacts are never committed
+      - name: Block tracked secrets, heavy media, and leaked API keys
         run: |
           set -e
           if [ -n "$(git ls-files .env backend/.env frontend/.env.local)" ]; then
@@ -30,11 +33,68 @@ jobs:
             echo "ERROR: Heavy media, model weight, or SQLite DB is tracked in Git!"
             exit 1
           fi
-          python3 -c "import json, pathlib; json.loads(pathlib.Path('backend/app/exercises/squat.json').read_text(encoding='utf-8')); print('squat.json valid')"
+
+          python3 - <<'PY'
+          import json, pathlib, re, subprocess, sys
+
+          # 1. Validate exercise configuration schema
+          cfg = json.loads(pathlib.Path("backend/app/exercises/squat.json").read_text(encoding="utf-8"))
+          for key in ("id", "name", "rep_counter", "rules"):
+              assert key in cfg, f"Missing required key in squat.json: {key}"
+          print("squat.json schema OK:", cfg["id"], f"({len(cfg['rules'])} rules)")
+
+          # 2. Scan tracked text files for leaked API keys / tokens
+          patterns = [
+              ("Google/Gemini API Key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
+              ("Gemini AQ Token", re.compile(r"AQ\.Ab8[0-9A-Za-z_-]{20,}")),
+              ("OpenAI API Key", re.compile(r"sk-(?:proj-)?[0-9A-Za-z]{20,}")),
+              ("GitHub Personal Token", re.compile(r"ghp_[0-9A-Za-z]{36}")),
+          ]
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          leaks = []
+          for rel in tracked:
+              p = pathlib.Path(rel)
+              if not p.is_file() or p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".ico", ".svg", ".lock"}:
+                  continue
+              try:
+                  content = p.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+              for label, rx in patterns:
+                  if rx.search(content):
+                      leaks.append((rel, label))
+          if leaks:
+              for rel, label in leaks:
+                  print(f"SECRET LEAK DETECTED: {label} in {rel}", file=sys.stderr)
+              sys.exit(1)
+          print(f"Secret scan clean across {len(tracked)} tracked files.")
+          PY
+
+  python-lint:
+    name: Python Static Lint & Syntax Check (Ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Ruff
+        run: python -m pip install --upgrade pip ruff
+
+      - name: Run Ruff static analysis on backend/app
+        run: ruff check backend/app
+
+      - name: Compile-check Python modules
+        run: python -m compileall -q backend/app ai/data
 
   backend-tests:
-    name: Backend Unit & Integration Tests (Python 3.11)
+    name: Backend Unit, Integration & Coverage (Python 3.11)
     runs-on: ubuntu-latest
+    needs: [python-lint]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -51,23 +111,25 @@ jobs:
           cache: "pip"
           cache-dependency-path: backend/requirements.txt
 
-      - name: Install backend & ML benchmark dependencies
+      - name: Install backend, ML & coverage dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend/requirements.txt "xgboost>=2.0.0"
+          pip install -r backend/requirements.txt "xgboost>=2.0.0" pytest-cov
 
-      - name: Run full pytest suite (181+ tests)
+      - name: Run full pytest suite with coverage
         env:
           AI_COACH_PROVIDER: offline
         run: |
-          pytest backend/tests/ -v --junitxml=backend-junit.xml
+          pytest backend/tests/ -v --cov=backend/app --cov-report=term-missing --cov-report=xml:coverage.xml --junitxml=backend-junit.xml
 
-      - name: Upload JUnit test report
+      - name: Upload JUnit & Coverage reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-pytest-report
-          path: backend-junit.xml
+          name: backend-test-and-coverage-reports
+          path: |
+            backend-junit.xml
+            coverage.xml
 
   frontend-build:
     name: Frontend TypeCheck & Production Build (Next.js 16)
@@ -90,7 +152,7 @@ jobs:
         run: npm ci
 
       - name: Run TypeScript strict typecheck
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: Build Next.js production bundle
         env:
@@ -122,7 +184,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
 
-      - name: Boot live FastAPI server & run E2E HTTP smoke checks
+      - name: Boot live FastAPI server & verify full E2E user/admin flows
         env:
           AI_COACH_PROVIDER: offline
         run: |
@@ -148,6 +210,26 @@ jobs:
               assert http.get("/health").json()["status"] == "healthy"
               assert http.get("/api/v1/exercises").status_code == 200
 
+              # 1. New account registration -> required profile setup -> logout revocation
+              reg = http.post(
+                  "/api/v1/auth/register",
+                  json={"email": "ci_smoke@example.com", "password": "Password123!", "full_name": "CI Athlete"},
+              )
+              assert reg.status_code == 201
+              assert reg.json()["user"]["profile_completed"] is False
+              ch = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+              prof = http.patch(
+                  "/api/v1/auth/me",
+                  headers=ch,
+                  json={"height_cm": 175.0, "weight_kg": 70.0, "training_goal": "technique", "profile_completed": True},
+              )
+              assert prof.status_code == 200
+              assert prof.json()["profile_completed"] is True
+              assert prof.json()["weight_kg"] == 70.0
+              assert http.post("/api/v1/auth/logout", headers=ch).status_code == 204
+              assert http.get("/api/v1/auth/me", headers=ch).status_code == 401
+
+              # 2. Demo user login, RBAC guard, live session, ReAct AI Coach & delete
               u = http.post("/api/v1/auth/login", json={"email": "user@biomechanics.local", "password": "User123!"})
               assert u.status_code == 200
               uh = {"Authorization": f"Bearer {u.json()['access_token']}"}
@@ -161,15 +243,21 @@ jobs:
               )
               assert live.status_code == 201
               aid = live.json()["id"]
+              hist = http.get("/api/v1/analyses", headers=uh).json()
+              assert hist["items"][0]["source_type"] == "live"
+
               coach = http.post(f"/api/v1/analyses/{aid}/coach/summary", headers=uh)
               assert coach.status_code == 200
               assert len(coach.json()["assistant_message"]["tool_trace"]) >= 1
+              assert http.delete(f"/api/v1/analyses/{aid}", headers=uh).status_code == 204
 
+              # 3. Admin Zero-PII verification
               a = http.post("/api/v1/auth/login", json={"email": "admin@biomechanics.local", "password": "Admin123!"})
               assert a.status_code == 200
               ah = {"Authorization": f"Bearer {a.json()['access_token']}"}
               ov = http.get("/api/v1/admin/overview", headers=ah)
               assert ov.status_code == 200
               assert "user@biomechanics.local" not in ov.text
+              assert "ci_smoke@example.com" not in ov.text
               print("ALL LIVE E2E SMOKE CHECKS PASSED!")
           PY
