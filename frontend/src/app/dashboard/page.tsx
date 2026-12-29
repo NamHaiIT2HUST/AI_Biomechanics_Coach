@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, type AppLang } from "../../components/AppShell";
 import { FormScoreRing } from "../../components/FormScoreRing";
 import { OnboardingGuideModal } from "../../components/OnboardingGuideModal";
@@ -732,7 +732,28 @@ function DashboardContent({
   // Smart Daily Training Log state
   const [logView, setLogView] = useState<"daily" | "table">("daily");
   const [selectedDayFilter, setSelectedDayFilter] = useState<string | null>(null);
+  const [dateMenuOpen, setDateMenuOpen] = useState(false);
+  const [dateQuery, setDateQuery] = useState("");
+  const dateMenuRef = useRef<HTMLDivElement>(null);
   const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!dateMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (dateMenuRef.current && !dateMenuRef.current.contains(e.target as Node)) {
+        setDateMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDateMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [dateMenuOpen]);
 
   useEffect(() => {
     setQuickH(user.height_cm != null ? String(user.height_cm) : "");
@@ -829,6 +850,29 @@ function DashboardContent({
     () => (selectedDayFilter ? dayGroups.filter((g) => g.dateKey === selectedDayFilter) : dayGroups),
     [dayGroups, selectedDayFilter],
   );
+  const filteredDateOptions = useMemo(() => {
+    const q = dateQuery.trim().toLowerCase();
+    if (!q) return dayGroups;
+    return dayGroups.filter((g) => {
+      const h = formatFullDayHeading(g.dateKey, isEn);
+      const ddmmyyyy = `${g.dateKey.slice(8, 10)}/${g.dateKey.slice(5, 7)}/${g.dateKey.slice(0, 4)}`;
+      return (
+        g.dateKey.includes(q) ||
+        ddmmyyyy.includes(q) ||
+        h.full.toLowerCase().includes(q) ||
+        (h.relativeTag && h.relativeTag.toLowerCase().includes(q))
+      );
+    });
+  }, [dayGroups, dateQuery, isEn]);
+
+  function pickDateFromMenu(dateKey: string | null) {
+    setSelectedDayFilter(dateKey);
+    if (dateKey) {
+      setExpandedDays((prev) => ({ ...prev, [dateKey]: true }));
+    }
+    setDateMenuOpen(false);
+    setDateQuery("");
+  }
 
   const bmiValue =
     user.height_cm && user.weight_kg && user.height_cm >= 100
@@ -837,15 +881,6 @@ function DashboardContent({
 
   function toggleDay(dateKey: string) {
     setExpandedDays((prev) => ({ ...prev, [dateKey]: !prev[dateKey] }));
-  }
-
-  function selectDatePill(dateKey: string) {
-    if (selectedDayFilter === dateKey) {
-      setSelectedDayFilter(null);
-    } else {
-      setSelectedDayFilter(dateKey);
-      setExpandedDays((prev) => ({ ...prev, [dateKey]: true }));
-    }
   }
 
   const levelText = isEn ? fitnessLevelLabelsEn[user.fitness_level] : fitnessLevelLabels[user.fitness_level];
@@ -1053,29 +1088,94 @@ function DashboardContent({
               </div>
 
               <div className="tlog-controls">
-                {dayGroups.length > 1 && logView === "daily" && (
-                  <div className="tlog-inline-dates" aria-label={isEn ? "Filter by date" : "Lọc theo ngày"}>
+                {dayGroups.length > 0 && logView === "daily" && (
+                  <div className="tlog-date-picker" ref={dateMenuRef}>
                     <button
                       type="button"
-                      className={selectedDayFilter === null ? "active" : ""}
-                      onClick={() => setSelectedDayFilter(null)}
+                      className={`tlog-date-trigger ${selectedDayFilter ? "filtered" : ""}`}
+                      onClick={() => setDateMenuOpen((v) => !v)}
+                      aria-expanded={dateMenuOpen}
+                      aria-haspopup="listbox"
                     >
-                      {isEn ? "All" : "Tất cả"}
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="18" rx="2.5" />
+                        <line x1="16" y1="2" x2="16" y2="6" />
+                        <line x1="8" y1="2" x2="8" y2="6" />
+                        <line x1="3" y1="10" x2="21" y2="10" />
+                      </svg>
+                      <span>
+                        {selectedDayFilter
+                          ? `${selectedDayFilter.slice(8, 10)}/${selectedDayFilter.slice(5, 7)}/${selectedDayFilter.slice(0, 4)}`
+                          : isEn
+                          ? "All dates"
+                          : "Tất cả ngày"}
+                      </span>
+                      <i className={`tlog-caret ${dateMenuOpen ? "open" : ""}`} aria-hidden="true">▾</i>
                     </button>
-                    {dayGroups.slice(0, 6).map((g) => {
-                      const info = formatFullDayHeading(g.dateKey, isEn);
-                      return (
-                        <button
-                          key={g.dateKey}
-                          type="button"
-                          className={selectedDayFilter === g.dateKey ? "active" : ""}
-                          onClick={() => selectDatePill(g.dateKey)}
-                          title={info.full}
-                        >
-                          {info.dayNum}/{g.dateKey.slice(5, 7)}
-                        </button>
-                      );
-                    })}
+
+                    {dateMenuOpen && (
+                      <div className="tlog-date-popover panel-enter" role="listbox">
+                        <div className="tlog-pop-search">
+                          <input
+                            type="text"
+                            placeholder={isEn ? "Search date (e.g. 28/12)..." : "Tìm ngày (VD: 28/12, Thứ Hai)..."}
+                            value={dateQuery}
+                            onChange={(e) => setDateQuery(e.target.value)}
+                            autoFocus
+                          />
+                          <input
+                            type="date"
+                            className="tlog-native-date"
+                            value={selectedDayFilter || ""}
+                            title={isEn ? "Jump to calendar date" : "Chọn nhanh từ lịch"}
+                            onChange={(e) => {
+                              if (e.target.value) pickDateFromMenu(e.target.value);
+                            }}
+                          />
+                        </div>
+
+                        <div className="tlog-pop-list">
+                          <button
+                            type="button"
+                            className={`tlog-pop-item ${selectedDayFilter === null ? "active" : ""}`}
+                            onClick={() => pickDateFromMenu(null)}
+                          >
+                            <strong>{isEn ? "All training days" : "Tất cả ngày tập"}</strong>
+                            <small>
+                              {dayGroups.length} {isEn ? "days" : "ngày"} · {items.length} {isEn ? "sessions" : "phiên"}
+                            </small>
+                          </button>
+
+                          {filteredDateOptions.map((g) => {
+                            const info = formatFullDayHeading(g.dateKey, isEn);
+                            const ddmmyyyy = `${g.dateKey.slice(8, 10)}/${g.dateKey.slice(5, 7)}/${g.dateKey.slice(0, 4)}`;
+                            return (
+                              <button
+                                key={g.dateKey}
+                                type="button"
+                                className={`tlog-pop-item ${selectedDayFilter === g.dateKey ? "active" : ""}`}
+                                onClick={() => pickDateFromMenu(g.dateKey)}
+                              >
+                                <div className="tlog-pop-row-main">
+                                  <strong>{ddmmyyyy}</strong>
+                                  <span>{info.weekdayShort}{info.relativeTag ? ` · ${info.relativeTag}` : ""}</span>
+                                </div>
+                                <small>
+                                  {g.sessions.length} {isEn ? "sess" : "phiên"} · {g.totalReps}r
+                                  {g.avgScore != null ? ` · ${g.avgScore}` : ""}
+                                </small>
+                              </button>
+                            );
+                          })}
+
+                          {filteredDateOptions.length === 0 && (
+                            <div className="tlog-pop-empty">
+                              {isEn ? "No workout recorded on this date." : "Không có buổi tập nào khớp ngày này."}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
