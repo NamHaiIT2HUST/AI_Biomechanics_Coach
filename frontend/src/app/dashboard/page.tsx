@@ -249,9 +249,50 @@ function ProgressTrendChart({
   const [chartMode, setChartMode] = useState<"score" | "angles">("score");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  const valid = points.filter(
+  const validRaw = points.filter(
     (p) => p.mean_knee_depth_deg != null || p.mean_trunk_lean_deg != null || p.form_score != null,
   );
+
+  // Aggregate by calendar day so 1 training day = 1 scientific X-axis point (matches Daily Workout Log!)
+  const dailyMap = new Map<string, TrendPoint[]>();
+  for (const p of validRaw) {
+    const dk = localDateKey(p.created_at);
+    const list = dailyMap.get(dk);
+    if (list) list.push(p);
+    else dailyMap.set(dk, [p]);
+  }
+
+  type DailyTrendPoint = {
+    dateKey: string;
+    latestId: string;
+    created_at: string;
+    sessionCount: number;
+    rep_count: number;
+    form_score: number | null;
+    mean_knee_depth_deg: number | null;
+    mean_trunk_lean_deg: number | null;
+    label: string;
+  };
+
+  const valid: DailyTrendPoint[] = Array.from(dailyMap.entries())
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([dateKey, arr]) => {
+      const scores = arr.map((x) => x.form_score).filter((v): v is number => v != null);
+      const knees = arr.map((x) => x.mean_knee_depth_deg).filter((v): v is number => v != null);
+      const trunks = arr.map((x) => x.mean_trunk_lean_deg).filter((v): v is number => v != null);
+      const latestItem = arr[arr.length - 1];
+      return {
+        dateKey,
+        latestId: latestItem.id,
+        created_at: latestItem.created_at,
+        sessionCount: arr.length,
+        rep_count: arr.reduce((sum, x) => sum + (x.rep_count || 0), 0),
+        form_score: scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null,
+        mean_knee_depth_deg: knees.length ? round1(knees.reduce((a, b) => a + b, 0) / knees.length) : null,
+        mean_trunk_lean_deg: trunks.length ? round1(trunks.reduce((a, b) => a + b, 0) / trunks.length) : null,
+        label: arr.length === 1 ? latestItem.label : `${arr.length} ${isEn ? "sessions" : "phiên tập"}`,
+      };
+    });
 
   if (valid.length === 0) {
     return (
@@ -288,20 +329,7 @@ function ProgressTrendChart({
   const yMin = chartMode === "score" ? 20 : 0;
   const yMax = chartMode === "score" ? 105 : 125;
 
-  // Disambiguate X-axis labels when multiple sessions occur on the same date (e.g. 30/12 #1, 30/12 #2)
-  const dateTotals: Record<string, number> = {};
-  for (const p of valid) {
-    const dk = fmtShortDate(p.created_at);
-    dateTotals[dk] = (dateTotals[dk] || 0) + 1;
-  }
-  const dateSeen: Record<string, number> = {};
-  const xLabels = valid.map((p, idx) => {
-    const dk = fmtShortDate(p.created_at);
-    if (!dk) return `#${idx + 1}`;
-    if ((dateTotals[dk] || 0) <= 1) return dk;
-    dateSeen[dk] = (dateSeen[dk] || 0) + 1;
-    return `${dk} #${dateSeen[dk]}`;
-  });
+  const xLabels = valid.map((p, idx) => fmtShortDate(p.created_at) || `#${idx + 1}`);
 
   const xFor = (idx: number) =>
     valid.length === 1 ? pad.l + plotW / 2 : pad.l + innerX + (idx / (valid.length - 1)) * usableW;
@@ -312,13 +340,13 @@ function ProgressTrendChart({
 
   const kneeCoords = valid
     .map((p, idx) => (p.mean_knee_depth_deg != null ? { x: xFor(idx), y: yFor(p.mean_knee_depth_deg), idx, p } : null))
-    .filter((v): v is { x: number; y: number; idx: number; p: TrendPoint } => v !== null);
+    .filter((v): v is { x: number; y: number; idx: number; p: DailyTrendPoint } => v !== null);
   const trunkCoords = valid
     .map((p, idx) => (p.mean_trunk_lean_deg != null ? { x: xFor(idx), y: yFor(p.mean_trunk_lean_deg), idx, p } : null))
-    .filter((v): v is { x: number; y: number; idx: number; p: TrendPoint } => v !== null);
+    .filter((v): v is { x: number; y: number; idx: number; p: DailyTrendPoint } => v !== null);
   const scoreCoords = valid
     .map((p, idx) => (p.form_score != null ? { x: xFor(idx), y: yFor(p.form_score), idx, p } : null))
-    .filter((v): v is { x: number; y: number; idx: number; p: TrendPoint } => v !== null);
+    .filter((v): v is { x: number; y: number; idx: number; p: DailyTrendPoint } => v !== null);
 
   const kneePath = buildMonotoneSplinePath(kneeCoords);
   const trunkPath = buildMonotoneSplinePath(trunkCoords);
@@ -397,7 +425,7 @@ function ProgressTrendChart({
         {hovered && (
           <div className="evil-tooltip trend-v3-tooltip" style={{ left: `${hoverXPct}%` }}>
             <span className="evil-tt-time">
-              {fmtShortDate(hovered.created_at)} · {fmtTime(hovered.created_at)} · {hovered.rep_count} rep
+              {fmtShortDate(hovered.created_at)} · {hovered.sessionCount} {isEn ? "sess" : "phiên"} · {hovered.rep_count} rep
             </span>
             <div className="trend-tt-file">{hovered.label}</div>
             {hovered.form_score != null && (
@@ -548,11 +576,11 @@ function ProgressTrendChart({
                 const active = hoverIdx === c.idx;
                 return (
                   <g
-                    key={`k-${c.p.id}`}
+                    key={`k-${c.p.dateKey}`}
                     style={{ cursor: "pointer" }}
                     onMouseEnter={() => setHoverIdx(c.idx)}
                     onMouseLeave={() => setHoverIdx(null)}
-                    onClick={() => onSelect(c.p.id)}
+                    onClick={() => onSelect(c.p.latestId)}
                   >
                     <circle cx={c.x} cy={c.y} r="13" fill="transparent" />
                     {(active || valid.length === 1) && (
@@ -574,11 +602,11 @@ function ProgressTrendChart({
                 const active = hoverIdx === c.idx;
                 return (
                   <g
-                    key={`t-${c.p.id}`}
+                    key={`t-${c.p.dateKey}`}
                     style={{ cursor: "pointer" }}
                     onMouseEnter={() => setHoverIdx(c.idx)}
                     onMouseLeave={() => setHoverIdx(null)}
-                    onClick={() => onSelect(c.p.id)}
+                    onClick={() => onSelect(c.p.latestId)}
                   >
                     <circle cx={c.x} cy={c.y} r="13" fill="transparent" />
                     {(active || valid.length === 1) && (
@@ -613,11 +641,11 @@ function ProgressTrendChart({
                 const active = hoverIdx === c.idx;
                 return (
                   <g
-                    key={`s-${c.p.id}`}
+                    key={`s-${c.p.dateKey}`}
                     style={{ cursor: "pointer" }}
                     onMouseEnter={() => setHoverIdx(c.idx)}
                     onMouseLeave={() => setHoverIdx(null)}
-                    onClick={() => onSelect(c.p.id)}
+                    onClick={() => onSelect(c.p.latestId)}
                   >
                     <circle cx={c.x} cy={c.y} r="13" fill="transparent" />
                     {(active || valid.length === 1) && (
@@ -643,7 +671,7 @@ function ProgressTrendChart({
             if (!showLabel) return null;
             return (
               <text
-                key={`x-${p.id}`}
+                key={`x-${p.dateKey}`}
                 x={xFor(idx)}
                 y={H - 10}
                 textAnchor="middle"
