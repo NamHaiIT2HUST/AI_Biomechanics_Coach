@@ -315,30 +315,35 @@ function ProgressTrendChart({
 
   return (
     <div className="trend-v3 evil-chart-host">
-      {/* Top toolbar: Delta pills + Mode Switcher */}
+      {/* Single crisp toolbar: inline legend + compact mode switcher */}
       <div className="trend-v3-bar">
-        <div className="trend-v3-deltas">
-          {latest.form_score != null && (
-            <span className="trend-delta-chip">
-              <small>{isEn ? "Latest Score" : "Điểm gần nhất"}</small>
-              <strong>{latest.form_score}/100</strong>
+        <div className="trend-v2-legend">
+          {chartMode === "angles" ? (
+            <>
+              <span>
+                <i style={{ background: "var(--chart-knee, #d8f370)" }} />
+                {isEn ? "Knee (≤ 100°)" : "Góc gối (≤ 100°)"}
+              </span>
+              <span>
+                <i style={{ background: "var(--chart-trunk, #38bdf8)" }} />
+                {isEn ? "Trunk (≤ 45°)" : "Ngả thân (≤ 45°)"}
+              </span>
+            </>
+          ) : (
+            <span>
+              <i style={{ background: "#34d399" }} />
+              {isEn ? "Form Score (0–100)" : "Điểm Form (0–100)"}
               {scoreDelta != null && scoreDelta !== 0 && (
-                <em className={scoreDelta > 0 ? "up" : "warn"}>
+                <em className={`trend-inline-delta ${scoreDelta > 0 ? "up" : "warn"}`}>
                   {scoreDelta > 0 ? `+${scoreDelta}` : scoreDelta}
                 </em>
               )}
             </span>
           )}
-          {latest.mean_knee_depth_deg != null && (
-            <span className="trend-delta-chip">
-              <small>{isEn ? "Latest Depth" : "Gối gần nhất"}</small>
-              <strong>{latest.mean_knee_depth_deg}°</strong>
-              {kneeDelta != null && Math.abs(kneeDelta) >= 0.5 && (
-                <em className={kneeDelta <= 0 ? "up" : "warn"}>
-                  {kneeDelta > 0 ? `+${kneeDelta}°` : `${kneeDelta}°`}
-                </em>
-              )}
-            </span>
+          {chartMode === "angles" && kneeDelta != null && Math.abs(kneeDelta) >= 0.5 && (
+            <em className={`trend-inline-delta ${kneeDelta <= 0 ? "up" : "warn"}`}>
+              {isEn ? "Knee" : "Gối"} {kneeDelta > 0 ? `+${kneeDelta}°` : `${kneeDelta}°`}
+            </em>
           )}
         </div>
 
@@ -348,43 +353,16 @@ function ProgressTrendChart({
             className={chartMode === "angles" ? "active" : ""}
             onClick={() => setChartMode("angles")}
           >
-            {isEn ? "Joint Angles (°)" : "Động học (°)"}
+            {isEn ? "Angles" : "Góc khớp"}
           </button>
           <button
             type="button"
             className={chartMode === "score" ? "active" : ""}
             onClick={() => setChartMode("score")}
           >
-            {isEn ? "Form Score" : "Điểm Form"}
+            {isEn ? "Score" : "Điểm Form"}
           </button>
         </div>
-      </div>
-
-      {/* Legend */}
-      <div className="trend-v2-legend">
-        {chartMode === "angles" ? (
-          <>
-            <span>
-              <i style={{ background: "var(--chart-knee, #d8f370)" }} />
-              {isEn ? "Bottom Knee Angle (target ≤ 100°)" : "Góc gối đáy (chuẩn ≤ 100°)"}
-            </span>
-            <span>
-              <i style={{ background: "var(--chart-trunk, #38bdf8)" }} />
-              {isEn ? "Trunk Lean (target ≤ 45°)" : "Độ ngả thân (chuẩn ≤ 45°)"}
-            </span>
-          </>
-        ) : (
-          <>
-            <span>
-              <i style={{ background: "#34d399" }} />
-              {isEn ? "Session Form Score (0–100)" : "Điểm Form buổi tập (0–100)"}
-            </span>
-            <span>
-              <i style={{ background: "rgba(216,243,112,.55)" }} />
-              {isEn ? "Good stability threshold (≥ 80)" : "Ngưỡng ổn định tốt (≥ 80 điểm)"}
-            </span>
-          </>
-        )}
       </div>
 
       {/* SVG Plot + Floating Liquid Glass Tooltip */}
@@ -864,86 +842,54 @@ function DashboardContent({
     : trainingGoalLabels[user.training_goal || "technique"];
 
   return (
-    <div className="v2-page-stack">
-      {/* Greeting + Physical Metrics Strip */}
-      <div className="v2-hero-card v2-card">
+    <div className="v2-page-stack v2-stack-tight">
+      {/* Clean Borderless Page Header + Inline Editable Body Metrics */}
+      <header className="v2-clean-header">
         <div className="v2-page-head">
           <div>
             <h1>{isEn ? `Welcome, ${user.full_name}` : `Xin chào, ${user.full_name}`}</h1>
-            <p className="v2-hero-sub">
+            <div className="v2-inline-meta">
               <span>{levelText}</span>
               <i>·</i>
-              <span>
-                {isEn ? "Goal:" : "Mục tiêu:"} <b>{goalText}</b>
-              </span>
-              {user.injury_notes && (
-                <>
-                  <i>·</i>
-                  <span className="v2-note-tag">{user.injury_notes}</span>
-                </>
-              )}
-            </p>
+              <span>{goalText}</span>
+              <i>·</i>
+              <button
+                type="button"
+                className={`v2-meta-chip ${!user.height_cm ? "missing" : ""}`}
+                onClick={() => setQuickBodyOpen((v) => !v)}
+                title={isEn ? "Click to edit height & weight" : "Nhấn để cập nhật chiều cao & cân nặng"}
+              >
+                {user.height_cm != null ? `${user.height_cm} cm` : isEn ? "+ Height" : "+ Chiều cao"}
+              </button>
+              <button
+                type="button"
+                className={`v2-meta-chip ${!user.weight_kg ? "missing" : ""}`}
+                onClick={() => setQuickBodyOpen((v) => !v)}
+                title={isEn ? "Click to edit height & weight" : "Nhấn để cập nhật chiều cao & cân nặng"}
+              >
+                {user.weight_kg != null ? `${user.weight_kg} kg` : isEn ? "+ Weight" : "+ Cân nặng"}
+              </button>
+              {bmiValue && <span className="v2-meta-bmi">BMI {bmiValue}</span>}
+              <button type="button" className="v2-meta-edit" onClick={() => setQuickBodyOpen((v) => !v)}>
+                {quickBodyOpen ? (isEn ? "Close" : "Đóng") : isEn ? "Edit" : "Sửa"}
+              </button>
+            </div>
           </div>
+
           <div className="v2-head-actions">
             <button type="button" className="app-btn-ghost" onClick={() => setShowOnboarding(true)}>
-              {isEn ? "? Filming Guide" : "? Hướng dẫn"}
+              {isEn ? "? Guide" : "? Hướng dẫn"}
             </button>
-            <Link href="/live" className="app-btn-ghost">
-              {isEn ? "Live Mirror" : "Gương Live"}
-            </Link>
             <Link href="/studio" className="app-btn-primary">
               {isEn ? "+ Analyze Video" : "+ Phân tích video"}
             </Link>
           </div>
         </div>
 
-        {/* Physical Metrics Chips (Height, Current Weight, BMI + Inline Quick Edit) */}
-        <div className="body-metrics-strip">
-          <button
-            type="button"
-            className={`body-metric-pill ${!user.height_cm ? "missing" : ""}`}
-            onClick={() => setQuickBodyOpen((v) => !v)}
-            title={isEn ? "Click to edit height & weight" : "Nhấn để chỉnh sửa nhanh chiều cao & cân nặng"}
-          >
-            <span className="bm-label">{isEn ? "HEIGHT" : "CHIỀU CAO"}</span>
-            <strong>{user.height_cm != null ? `${user.height_cm} cm` : isEn ? "+ Add" : "+ Nhập"}</strong>
-          </button>
-
-          <button
-            type="button"
-            className={`body-metric-pill ${!user.weight_kg ? "missing" : ""}`}
-            onClick={() => setQuickBodyOpen((v) => !v)}
-            title={isEn ? "Click to edit height & weight" : "Nhấn để chỉnh sửa nhanh chiều cao & cân nặng"}
-          >
-            <span className="bm-label">{isEn ? "CURRENT WEIGHT" : "CÂN NẶNG HIỆN TẠI"}</span>
-            <strong>{user.weight_kg != null ? `${user.weight_kg} kg` : isEn ? "+ Add weight" : "+ Nhập cân nặng"}</strong>
-          </button>
-
-          <div className="body-metric-pill static">
-            <span className="bm-label">BMI</span>
-            <strong>{bmiValue ?? "—"}</strong>
-          </div>
-
-          <div className="body-metric-actions">
-            <button type="button" className="bm-edit-btn" onClick={() => setQuickBodyOpen((v) => !v)}>
-              {quickBodyOpen
-                ? isEn
-                  ? "Close"
-                  : "Đóng"
-                : isEn
-                ? "✎ Quick update height / weight"
-                : "✎ Cập nhật chiều cao · cân nặng"}
-            </button>
-            <button type="button" className="bm-full-btn" onClick={openProfileModal}>
-              {isEn ? "Full Profile →" : "Hồ sơ đầy đủ →"}
-            </button>
-          </div>
-        </div>
-
         {quickBodyOpen && (
           <form onSubmit={handleSaveQuickBody} className="quick-body-form panel-enter">
             <div className="auth-v2-field">
-              <label htmlFor="qb-height">{isEn ? "Height (cm)" : "Chiều cao hiện tại (cm)"}</label>
+              <label htmlFor="qb-height">{isEn ? "Height (cm)" : "Chiều cao (cm)"}</label>
               <input
                 id="qb-height"
                 type="number"
@@ -970,15 +916,15 @@ function DashboardContent({
             </div>
             <div className="quick-body-btns">
               <button type="submit" className="app-btn-primary" disabled={savingBody}>
-                {savingBody ? (isEn ? "Saving..." : "Đang lưu...") : isEn ? "Save" : "Lưu chỉ số"}
+                {savingBody ? (isEn ? "Saving..." : "Đang lưu...") : isEn ? "Save" : "Lưu"}
               </button>
-              <button type="button" className="app-btn-ghost" onClick={() => setQuickBodyOpen(false)}>
-                {isEn ? "Cancel" : "Hủy"}
+              <button type="button" className="app-btn-ghost" onClick={openProfileModal}>
+                {isEn ? "Full Profile" : "Hồ sơ đầy đủ"}
               </button>
             </div>
           </form>
         )}
-      </div>
+      </header>
 
       <OnboardingGuideModal userName={user.full_name} open={showOnboarding} onClose={closeOnboarding} />
 
@@ -1077,28 +1023,43 @@ function DashboardContent({
             </section>
           </div>
 
-          {/* Smart Day-by-Day Training History */}
+          {/* Smart Day-by-Day Training History — Streamlined */}
           <section className="v2-card training-log-section">
             <div className="tlog-header">
-              <div>
-                <span className="tlog-eyebrow">{isEn ? "TRAINING JOURNAL" : "NHẬT KÝ & LỊCH SỬ LUYỆN TẬP"}</span>
-                <h2>
-                  {isEn
-                    ? `Workout History by Day (${dayGroups.length} days · ${items.length} sessions)`
-                    : `Lịch sử luyện tập theo ngày (${dayGroups.length} ngày · ${items.length} phiên)`}
-                </h2>
+              <div className="tlog-title-inline">
+                <h2>{isEn ? "Workout History" : "Lịch sử luyện tập"}</h2>
+                <span className="tlog-count-pill">
+                  {dayGroups.length} {isEn ? "days" : "ngày"} · {items.length} {isEn ? "sessions" : "phiên"}
+                </span>
               </div>
 
               <div className="tlog-controls">
-                {selectedDayFilter && (
-                  <button
-                    type="button"
-                    className="tlog-reset-btn"
-                    onClick={() => setSelectedDayFilter(null)}
-                  >
-                    {isEn ? "✕ Show all days" : "✕ Xem tất cả ngày"}
-                  </button>
+                {dayGroups.length > 1 && logView === "daily" && (
+                  <div className="tlog-inline-dates" aria-label={isEn ? "Filter by date" : "Lọc theo ngày"}>
+                    <button
+                      type="button"
+                      className={selectedDayFilter === null ? "active" : ""}
+                      onClick={() => setSelectedDayFilter(null)}
+                    >
+                      {isEn ? "All" : "Tất cả"}
+                    </button>
+                    {dayGroups.slice(0, 6).map((g) => {
+                      const info = formatFullDayHeading(g.dateKey, isEn);
+                      return (
+                        <button
+                          key={g.dateKey}
+                          type="button"
+                          className={selectedDayFilter === g.dateKey ? "active" : ""}
+                          onClick={() => selectDatePill(g.dateKey)}
+                          title={info.full}
+                        >
+                          {info.dayNum}/{g.dateKey.slice(5, 7)}
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
+
                 <div className="trend-mode-pills" role="tablist" aria-label="Chế độ xem lịch sử">
                   <button
                     type="button"
@@ -1112,7 +1073,7 @@ function DashboardContent({
                     className={logView === "table" ? "active" : ""}
                     onClick={() => setLogView("table")}
                   >
-                    {isEn ? "All Sessions" : "Bảng tổng hợp"}
+                    {isEn ? "Table" : "Bảng"}
                   </button>
                 </div>
               </div>
@@ -1136,41 +1097,6 @@ function DashboardContent({
               </div>
             ) : (
               <>
-                {/* Interactive Calendar Day Strip */}
-                {dayGroups.length > 0 && logView === "daily" && (
-                  <div className="tlog-calendar-strip" aria-label={isEn ? "Training dates" : "Chọn nhanh ngày tập"}>
-                    <button
-                      type="button"
-                      className={`tlog-date-chip all ${selectedDayFilter === null ? "active" : ""}`}
-                      onClick={() => setSelectedDayFilter(null)}
-                    >
-                      <span>{isEn ? "ALL" : "TẤT CẢ"}</span>
-                      <strong>{dayGroups.length}</strong>
-                      <small>{isEn ? "days" : "ngày"}</small>
-                    </button>
-
-                    {dayGroups.map((g) => {
-                      const info = formatFullDayHeading(g.dateKey, isEn);
-                      const isSelected = selectedDayFilter === g.dateKey;
-                      return (
-                        <button
-                          key={g.dateKey}
-                          type="button"
-                          className={`tlog-date-chip ${isSelected ? "active" : ""}`}
-                          onClick={() => selectDatePill(g.dateKey)}
-                          title={info.full}
-                        >
-                          <span>{info.weekdayShort}</span>
-                          <strong>{info.dayNum}</strong>
-                          <small>
-                            {info.monthLabel} · {g.totalReps}r
-                          </small>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
                 {logView === "daily" ? (
                   <div className="tlog-day-list">
                     {visibleDayGroups.map((group) => {
@@ -1185,10 +1111,9 @@ function DashboardContent({
                             onClick={() => toggleDay(group.dateKey)}
                             aria-expanded={isOpen}
                           >
-                            <div className="day-cal-badge">
-                              <span>{heading.monthLabel}</span>
+                            <div className="day-cal-mini">
                               <strong>{heading.dayNum}</strong>
-                              <small>{heading.weekdayShort}</small>
+                              <span>{heading.monthLabel}</span>
                             </div>
 
                             <div className="day-head-main">
@@ -1199,21 +1124,13 @@ function DashboardContent({
                               <div className="day-head-meta">
                                 <span className="day-ex-tag">Squat</span>
                                 <span>
-                                  {group.videoCount > 0 &&
-                                    `${group.videoCount} ${isEn ? "video" : "video tải lên"}`}
-                                  {group.videoCount > 0 && group.liveCount > 0 && " + "}
-                                  {group.liveCount > 0 &&
-                                    `${group.liveCount} ${isEn ? "Live session" : "phiên Gương Live"}`}
-                                </span>
-                                <i>·</i>
-                                <span>
-                                  <b>{group.totalReps}</b> rep
+                                  {group.sessions.length} {isEn ? "sessions" : "phiên"} · <b>{group.totalReps}</b> rep
                                 </span>
                                 {group.bestKnee != null && (
                                   <>
                                     <i>·</i>
                                     <span>
-                                      {isEn ? "Best depth" : "Gối sâu nhất"}: <b>{group.bestKnee}°</b>
+                                      {isEn ? "Knee" : "Gối"} <b>{group.bestKnee}°</b>
                                     </span>
                                   </>
                                 )}
@@ -1223,7 +1140,7 @@ function DashboardContent({
                             <div className="day-head-right">
                               {group.avgScore != null && (
                                 <span className={`v2-pill ${group.avgScore >= 80 ? "ok" : "warn"}`}>
-                                  {isEn ? `Avg ${group.avgScore}/100` : `TB ${group.avgScore}/100`}
+                                  {group.avgScore}/100
                                 </span>
                               )}
                               <span className={`day-chevron ${isOpen ? "open" : ""}`} aria-hidden="true">
@@ -1234,27 +1151,6 @@ function DashboardContent({
 
                           {isOpen && (
                             <div className="day-log-body panel-enter">
-                              {/* Daily aggregate summary bar */}
-                              <div className="day-rollup-bar">
-                                <div>
-                                  <span>{isEn ? "SESSIONS" : "SỐ PHIÊN TẬP"}</span>
-                                  <strong>{group.sessions.length}</strong>
-                                </div>
-                                <div>
-                                  <span>{isEn ? "TOTAL REPS" : "TỔNG REP TRONG NGÀY"}</span>
-                                  <strong>{group.totalReps} rep</strong>
-                                </div>
-                                <div>
-                                  <span>{isEn ? "BEST KNEE DEPTH" : "ĐỘ SÂU GỐI TỐT NHẤT"}</span>
-                                  <strong>{group.bestKnee != null ? `${group.bestKnee}°` : "—"}</strong>
-                                </div>
-                                <div>
-                                  <span>{isEn ? "AVG TRUNK LEAN" : "NGẢ THÂN TRUNG BÌNH"}</span>
-                                  <strong>{group.avgTrunk != null ? `${group.avgTrunk}°` : "—"}</strong>
-                                </div>
-                              </div>
-
-                              {/* Detailed session cards for that day */}
                               <div className="day-sessions-stack">
                                 {group.sessions.map((item) => {
                                   const isLive = item.source_type === "live";
