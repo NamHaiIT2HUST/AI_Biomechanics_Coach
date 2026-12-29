@@ -313,6 +313,7 @@ function StudioInner() {
   const [uiMode, setUiMode] = useState<"beginner" | "expert">("beginner");
   const [rightTab, setRightTab] = useState<"coach" | "details">("coach");
   const [showOverlay, setShowOverlay] = useState(true);
+  const [showWarnings, setShowWarnings] = useState(false);
   const [videoTime, setVideoTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -995,88 +996,68 @@ function StudioInner() {
               )}
             </div>
           ) : (
-            <section className="studio-layout">
-              <div className="studio-strip">
-                <div className="studio-file">
-                  <span className="pill">{uiMode === "beginner" ? "CHẾ ĐỘ DỄ HIỂU" : "CHẾ ĐỘ CHUYÊN SÂU"}</span>
-                  <strong>{job?.original_filename || result?.video.filename || "Video phân tích"}</strong>
-                  <small>
-                    {result?.video.duration_s.toFixed(1)}s · {result?.video.fps.toFixed(0)} FPS
-                    {result?.video.estimated_camera_view &&
-                      ` · Góc ước lượng: ${viewNames[result.video.estimated_camera_view.estimated_view] || "Chưa rõ"}`}
-                  </small>
+            <section className="studio-layout studio-layout-compact">
+              {/* Unified Compact Header: Score Ring + Video Meta + KPIs + Inline Disclaimer */}
+              <div className="studio-strip-v2">
+                <div className="studio-head-left">
+                  <div className="studio-mini-score">
+                    <FormScoreRing score={sessionScore} size={52} />
+                  </div>
+                  <div className="studio-file">
+                    <div className="studio-file-top">
+                      <strong>{job?.original_filename || result?.video.filename || "Video phân tích"}</strong>
+                      {warnings.length > 0 && (
+                        <button
+                          type="button"
+                          className={`studio-warn-chip ${showWarnings ? "open" : ""}`}
+                          onClick={() => setShowWarnings((v) => !v)}
+                          title={warnings.join(" ")}
+                        >
+                          ⓘ {lang === "en" ? "Reference note" : "Lưu ý kỹ thuật"}
+                        </button>
+                      )}
+                    </div>
+                    <small>
+                      {result?.video.duration_s.toFixed(1)}s · {result?.video.fps.toFixed(0)} FPS
+                      {result?.video.estimated_camera_view &&
+                        ` · ${viewNames[result.video.estimated_camera_view.estimated_view] || "Chưa rõ"}`}
+                      {uiMode === "expert" && result?.session_summary?.available && (
+                        <>
+                          {` · ${lang === "en" ? "Avg knee" : "Gối TB"} ${deg(result.session_summary.mean_knee_depth_deg ?? null)}`}
+                          {result.session_summary.knee_depth_cv_pct != null &&
+                            ` · CV ${result.session_summary.knee_depth_cv_pct.toFixed(1)}%`}
+                        </>
+                      )}
+                    </small>
+                  </div>
                 </div>
+
                 <div className="studio-kpis">
                   <div>
-                    <span>TỔNG REP</span>
+                    <span>{lang === "en" ? "REPS" : "TỔNG REP"}</span>
                     <b>{result?.detected_rep_count}</b>
                   </div>
                   <div>
-                    <span>NHẬN DIỆN POSE</span>
+                    <span>POSE</span>
                     <b>{Math.round((result?.pose.detection_rate || 0) * 100)}%</b>
                   </div>
                   <div>
-                    <span>ĐỘ PHỦ</span>
+                    <span>{lang === "en" ? "COVERAGE" : "ĐỘ PHỦ"}</span>
                     <b className={result?.coverage.status === "complete" ? "kpi-ok" : "kpi-warn"}>
-                      {result?.coverage.status === "complete" ? "Đầy đủ" : "Một phần"}
+                      {result?.coverage.status === "complete"
+                        ? lang === "en"
+                          ? "Full"
+                          : "Đầy đủ"
+                        : lang === "en"
+                        ? "Partial"
+                        : "Một phần"}
                     </b>
                   </div>
                 </div>
               </div>
 
-              {beginnerSummary && uiMode === "beginner" && (
-                <div className={`five-sec-card has-ring ${beginnerSummary.tone}`}>
-                  <FormScoreRing score={sessionScore} size={96} label="ĐIỂM THAM KHẢO" />
-                  <div className="five-sec-col">
-                    <span className="five-sec-tag ok">● ĐIỂM LÀM TỐT</span>
-                    <p>{beginnerSummary.good}</p>
-                  </div>
-                  <div className="five-sec-col">
-                    <span className="five-sec-tag warn">● 1 ĐIỂM ƯU TIÊN SỬA</span>
-                    <p>{beginnerSummary.priority}</p>
-                  </div>
-                  <div className="five-sec-col">
-                    <span className="five-sec-tag drill">● GỢI Ý BUỔI TỚI</span>
-                    <p>{beginnerSummary.drill}</p>
-                  </div>
-                </div>
-              )}
-
-              {uiMode === "expert" && result?.session_summary?.available && (
-                <div className="session-bar">
-                  <div className="session-bar-head">
-                    <b>TỔNG QUAN CẢ SET ({result.session_summary.rep_count} REP)</b>
-                    {result.session_summary.fatigue_indicator ? (
-                      <span className="session-badge warn">Dấu hiệu suy giảm cuối set</span>
-                    ) : (
-                      <span className="session-badge ok">Độ ổn định tốt</span>
-                    )}
-                  </div>
-                  <div className="session-metrics">
-                    <span>
-                      Góc gối TB: <b>{deg(result.session_summary.mean_knee_depth_deg ?? null)}</b>
-                    </span>
-                    {result.session_summary.knee_depth_cv_pct != null && (
-                      <span>
-                        Biến thiên độ sâu (CV): <b>{result.session_summary.knee_depth_cv_pct.toFixed(1)}%</b>
-                      </span>
-                    )}
-                    {result.session_summary.trunk_lean_std_deg != null && (
-                      <span>
-                        Độ lệch chuẩn ngả thân: <b>±{result.session_summary.trunk_lean_std_deg.toFixed(1)}°</b>
-                      </span>
-                    )}
-                    {result.session_summary.concentric_vel_drop_pct != null && (
-                      <span>
-                        Giảm tốc đẩy lên: <b>{result.session_summary.concentric_vel_drop_pct.toFixed(1)}%</b>
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {warnings.length > 0 && (
-                <div className="message caution" style={{ marginTop: 0 }}>
+              {showWarnings && warnings.length > 0 && (
+                <div className="message caution panel-enter" style={{ marginTop: 0 }}>
                   {warnings.join(" ")}
                 </div>
               )}
