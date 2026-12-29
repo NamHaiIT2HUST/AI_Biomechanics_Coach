@@ -3022,3 +3022,25 @@ html,body{max-width:100%;overflow-x:clip}
   .onb-tab-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
   .guide-grid-4,.guide-dodont,.guide-two-col{grid-template-columns:1fr}
 }
+
+/* Crisp Vector Time Pill in Daily Workout Log */
+.ds-time-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:2.5px 8px;
+  border-radius:7px;
+  background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.12);
+  color:var(--app-ink);
+  font:800 11.5px Manrope,sans-serif;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:.02em;
+}
+.ds-time-pill svg{color:var(--app-accent);flex:none}
+.app-shell-v2.app-light .ds-time-pill{
+  background:#eef5f0;
+  border-color:#cfe0d3;
+  color:#11261d;
+}
+.app-shell-v2.app-light .ds-time-pill svg{color:#175037}

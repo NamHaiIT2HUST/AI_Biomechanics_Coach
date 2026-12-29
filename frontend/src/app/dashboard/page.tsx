@@ -143,10 +143,22 @@ function fmtTime(iso: string): string {
   try {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return "";
-    return d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    return `${hh}:${mm}`;
   } catch {
     return "";
   }
+}
+
+function fmtDuration(sec: number | null | undefined, isEn: boolean): string | null {
+  if (sec == null || !Number.isFinite(sec) || sec <= 0) return null;
+  if (sec >= 60) {
+    const mins = Math.floor(sec / 60);
+    const rem = Math.round(sec % 60);
+    return isEn ? `${mins}m ${rem}s` : `${mins}p ${rem}s`;
+  }
+  return `${round1(sec)}s`;
 }
 
 function fmtDate(iso: string, isEn: boolean): string {
@@ -1179,6 +1191,15 @@ function DashboardContent({
                                     <div key={item.id} className="day-session-card">
                                       <div className="ds-info">
                                         <div className="ds-top-badges">
+                                          {timeStr && (
+                                            <span className="ds-time-pill" title={isEn ? "Recorded time" : "Thời điểm tập"}>
+                                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                                <circle cx="12" cy="12" r="9.5" />
+                                                <polyline points="12 7 12 12 15.5 14" />
+                                              </svg>
+                                              <span>{timeStr}</span>
+                                            </span>
+                                          )}
                                           <span className={`ds-source-pill ${isLive ? "live" : "video"}`}>
                                             {isLive
                                               ? isEn
@@ -1191,7 +1212,6 @@ function DashboardContent({
                                           <span className="ds-exercise-pill">
                                             {(item.exercise_id || "squat").toUpperCase()}
                                           </span>
-                                          {timeStr && <small className="ds-time">🕒 {timeStr}</small>}
                                         </div>
 
                                         <strong className="ds-filename">
@@ -1200,10 +1220,10 @@ function DashboardContent({
 
                                         <div className="ds-submeta">
                                           <span>{camLabel}</span>
-                                          {item.duration_s != null && item.duration_s > 0 && (
+                                          {fmtDuration(item.duration_s, isEn) && (
                                             <>
                                               <i>·</i>
-                                              <span>{item.duration_s}s</span>
+                                              <span>{fmtDuration(item.duration_s, isEn)}</span>
                                             </>
                                           )}
                                           {item.smoothness_avg != null && (
