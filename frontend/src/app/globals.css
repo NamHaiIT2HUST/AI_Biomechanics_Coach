@@ -4429,3 +4429,181 @@ html,body{max-width:100%;overflow-x:clip}
     scrollbar-color:rgba(216,243,112,.28) transparent;
   }
 }
+
+
+/* ── Upgraded Live Webcam Mirror (/live) Pro Viewfinder & Telemetry ── */
+.live-voice-btn{gap:7px}
+.live-saved-banner{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
+  padding:12px 16px;
+}
+.live-saved-banner span{font-size:13px;font-weight:700;color:var(--app-accent)}
+
+.live-stage-card{display:grid;gap:12px;padding:16px}
+.live-stage-pro{
+  min-height:440px;
+  background:radial-gradient(circle at 50% 35%, rgba(216,243,112,.06), transparent 62%), #07140f;
+  border:1px solid var(--app-border);
+}
+.live-idle-pro{
+  background:transparent;
+  gap:14px;
+  padding:28px 20px;
+}
+.live-silhouette-box{
+  width:92px;
+  height:108px;
+  border-radius:18px;
+  border:1.5px dashed rgba(216,243,112,.45);
+  background:rgba(216,243,112,.06);
+  color:var(--app-accent);
+  display:grid;
+  place-items:center;
+}
+.live-idle-pro h3{
+  font:800 18px Manrope,sans-serif;
+  color:#edf7f1;
+  margin:0;
+}
+.live-setup-chips{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.live-setup-chips span{
+  font:700 12px Manrope,sans-serif;
+  padding:5px 11px;
+  border-radius:99px;
+  background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.14);
+  color:#cce0d5;
+}
+.live-center-cta{margin-top:4px;padding:10px 20px;font-size:13.5px}
+
+.live-hud-top{
+  position:absolute;
+  top:12px;
+  left:12px;
+  right:12px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  z-index:5;
+  pointer-events:none;
+}
+.live-hud-pill,.live-hud-reps{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:5px 11px;
+  border-radius:99px;
+  background:rgba(6,18,14,.82);
+  border:1px solid rgba(255,255,255,.16);
+  backdrop-filter:blur(10px);
+  color:#edf7f1;
+  font:800 11px Manrope,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.live-hud-pill i{
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:#34d399;
+  box-shadow:0 0 8px #34d399;
+  animation:pulseDot 1.4s ease-in-out infinite;
+}
+.live-hud-reps b{color:#d8f370;font-size:13px}
+
+.live-cue-active{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  font-size:13.5px;
+}
+.live-cue-dot{
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:var(--app-accent);
+  flex:none;
+}
+
+.live-tracker-card{align-content:start}
+.live-tracker-head{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:10px;
+}
+.live-tracker-head h3{margin:3px 0 0;font-size:17px}
+.live-state-chip{
+  font:800 10.5px Manrope,sans-serif;
+  padding:3px 9px;
+  border-radius:99px;
+  background:var(--app-surface-2);
+  border:1px solid var(--app-border);
+  color:var(--app-muted);
+}
+.live-state-chip.on{
+  background:rgba(52,211,153,.14);
+  border-color:rgba(52,211,153,.35);
+  color:#6ee7b7;
+}
+.live-kpi-accent strong{color:var(--app-accent) !important}
+
+.live-depth-meter{
+  padding:11px 12px;
+  border-radius:11px;
+  background:var(--app-surface-2);
+  border:1px solid var(--app-border);
+  display:grid;
+  gap:8px;
+}
+.live-depth-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  font-size:12px;
+  color:var(--app-muted);
+}
+.live-depth-top b{color:var(--app-ink);font-variant-numeric:tabular-nums}
+.live-depth-track{
+  height:6px;
+  border-radius:99px;
+  background:rgba(255,255,255,.08);
+  overflow:hidden;
+}
+.app-shell-v2.app-light .live-depth-track{background:#dce8de}
+.live-depth-fill{
+  height:100%;
+  border-radius:99px;
+  background:linear-gradient(90deg, #34d399, #d8f370);
+  transition:width .28s ease;
+}
+
+.live-rep-section{display:grid;gap:7px}
+.live-rep-title{font:800 10px Manrope,sans-serif;letter-spacing:.08em;color:var(--app-muted)}
+.live-empty-box{
+  padding:16px 14px;
+  border-radius:10px;
+  border:1px dashed var(--app-border);
+  background:var(--app-surface-2);
+  text-align:center;
+}
+.live-empty-box p{margin:0;font-size:12.5px;color:var(--app-muted);line-height:1.5}
+.live-foot-note{
+  margin:0;
+  padding-top:10px;
+  border-top:1px solid var(--app-border);
+  font-size:11.5px;
+  color:var(--app-muted);
+  line-height:1.45;
+}

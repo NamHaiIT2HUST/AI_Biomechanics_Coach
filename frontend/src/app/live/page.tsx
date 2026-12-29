@@ -74,8 +74,38 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
   const [reps, setReps] = useState<LiveRepRecord[]>([]);
   const [saving, setSaving] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const startedAtRef = useRef<number>(0);
   const repsRef = useRef<LiveRepRecord[]>([]);
+
+  useEffect(() => {
+    if (status !== "running") {
+      setElapsedSec(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      if (startedAtRef.current) {
+        setElapsedSec(Math.floor((Date.now() - startedAtRef.current) / 1000));
+      }
+    }, 500);
+    return () => clearInterval(timer);
+  }, [status]);
+
+  function resetSession() {
+    fsmRef.current = { stage: "up", minKnee: 180, maxTrunk: 0, repCount: 0 };
+    setReps([]);
+    setSavedId(null);
+    if (status === "running") {
+      startedAtRef.current = Date.now();
+      setElapsedSec(0);
+    }
+  }
+
+  function fmtClock(sec: number): string {
+    const m = String(Math.floor(sec / 60)).padStart(2, "0");
+    const s = String(sec % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }
 
   useEffect(() => {
     repsRef.current = reps;
@@ -287,18 +317,41 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
   }
 
   const goodReps = reps.filter((r) => r.goodDepth).length;
+  const goodPct = reps.length > 0 ? Math.round((goodReps / reps.length) * 100) : 0;
 
   return (
-    <div className="v2-page-stack">
+    <div className="v2-page-stack v2-stack-tight">
       <div className="v2-page-head">
         <div>
           <h1>{isEn ? "Live Webcam Mirror" : "Gương tập trực tiếp"}</h1>
-          <p>{isEn ? "100% on-device MediaPipe WebAssembly — no webcam frames ever leave your browser." : "Xử lý 100% MediaPipe WebAssembly trên trình duyệt — không gửi hình ảnh ra ngoài."}</p>
+          <p>
+            {isEn
+              ? "Real-time 33-joint Squat counter running 100% locally in your browser."
+              : "Đếm rep và đo góc khớp thời gian thực 100% cục bộ trên trình duyệt — không gửi hình ảnh ra ngoài."}
+          </p>
         </div>
         <div className="v2-head-actions">
-          <button type="button" className="app-btn-ghost" onClick={() => setVoiceOn((v) => !v)}>
-            {isEn ? `Voice Cue: ${voiceOn ? "ON" : "OFF"}` : `Giọng nhắc: ${voiceOn ? "BẬT" : "TẮT"}`}
+          <button type="button" className="app-btn-ghost live-voice-btn" onClick={() => setVoiceOn((v) => !v)}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              {voiceOn ? (
+                <>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </>
+              ) : (
+                <line x1="23" y1="9" x2="17" y2="15" />
+              )}
+            </svg>
+            <span>{isEn ? `Voice: ${voiceOn ? "ON" : "OFF"}` : `Giọng nhắc: ${voiceOn ? "BẬT" : "TẮT"}`}</span>
           </button>
+
+          {reps.length > 0 && (
+            <button type="button" className="app-btn-ghost" disabled={saving} onClick={resetSession}>
+              {isEn ? "Reset" : "Đặt lại"}
+            </button>
+          )}
+
           {status === "running" ? (
             <button type="button" className="app-btn-primary" disabled={saving} onClick={() => stopMirror(reps.length > 0)}>
               {saving
@@ -307,7 +360,7 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
                   : "Đang lưu..."
                 : reps.length > 0
                 ? isEn
-                  ? `■ Finish & Save (${reps.length} reps)`
+                  ? `■ Finish & Save (${reps.length})`
                   : `■ Kết thúc & Lưu (${reps.length} rep)`
                 : isEn
                 ? "■ Stop Webcam"
@@ -315,87 +368,183 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
             </button>
           ) : (
             <button type="button" className="app-btn-primary" disabled={status === "loading"} onClick={startMirror}>
-              {status === "loading" ? (isEn ? "Loading..." : "Đang tải...") : isEn ? "▶ Start Webcam" : "▶ Bắt đầu Webcam"}
+              {status === "loading" ? (isEn ? "Loading AI..." : "Đang tải mô hình...") : isEn ? "▶ Start Webcam" : "▶ Bắt đầu Webcam"}
             </button>
           )}
         </div>
       </div>
 
       {savedId && (
-        <div className="v2-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "12px 16px" }}>
-          <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--app-accent)" }}>
-            ✓ Đã lưu buổi tập Gương Live vào lịch sử Dashboard (không lưu hình ảnh webcam).
+        <div className="v2-card live-saved-banner panel-enter">
+          <span>
+            ✓{" "}
+            {isEn
+              ? "Live workout saved to your Workout History (angles & reps only, zero video stored)."
+              : "Đã lưu buổi tập Gương Live vào Lịch sử luyện tập (chỉ lưu góc & rep, không lưu hình ảnh)."}
           </span>
           <Link href={`/studio?id=${savedId}`} className="app-btn-primary">
-            Mở xem với HLV AI 3D →
+            {isEn ? "Inspect with 3D AI Coach →" : "Mở xem với HLV AI 3D →"}
           </Link>
         </div>
       )}
 
       {errorMsg && (
-        <div className="message error" role="alert">
+        <div className="app-alert-error" role="alert">
           {errorMsg}
         </div>
       )}
 
       <section className="studio-grid">
-        <div className="card studio-stage">
-          <div className="live-stage-box">
+        {/* Left: Webcam Viewfinder Stage */}
+        <div className="card studio-stage live-stage-card">
+          <div className="live-stage-box live-stage-pro">
             <video ref={videoRef} playsInline muted className="live-video-mirror" />
             <canvas ref={canvasRef} className="live-canvas-mirror" />
+
+            {/* Floating Top HUD when running */}
+            {status === "running" && (
+              <div className="live-hud-top">
+                <span className="live-hud-pill">
+                  <i />
+                  {isEn ? "LIVE TRACKING" : "ĐANG ĐO"} · {fmtClock(elapsedSec)}
+                </span>
+                <span className="live-hud-reps">
+                  <b>{reps.length}</b> rep
+                </span>
+              </div>
+            )}
+
+            {/* Clean Interactive Idle Overlay */}
             {status !== "running" && (
-              <div className="live-guide-overlay">
-                <div className="live-guide-frame" />
-                <p>Đứng ngang hông (90°) trong khung nét đứt, cách webcam 2–3 mét</p>
+              <div className="live-guide-overlay live-idle-pro">
+                <div className="live-silhouette-box" aria-hidden="true">
+                  <svg width="54" height="72" viewBox="0 0 64 86" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="34" cy="14" r="7" />
+                    <path d="M32 22 25 46l18 7-5 24" />
+                    <path d="M28 31 46 33" />
+                    <path d="M32 77h12" />
+                  </svg>
+                </div>
+
+                <h3>
+                  {status === "loading"
+                    ? isEn
+                      ? "Initializing MediaPipe WebAssembly..."
+                      : "Đang khởi động MediaPipe trên trình duyệt..."
+                    : isEn
+                    ? "Ready for Live Squat Coaching"
+                    : "Sẵn sàng tập Squat trực tiếp"}
+                </h3>
+
+                <div className="live-setup-chips">
+                  <span>1. {isEn ? "Stand 90° side-on" : "Đứng ngang hông 90°"}</span>
+                  <span>2. {isEn ? "2–3m full body" : "Cách máy 2–3m trọn thân"}</span>
+                  <span>3. {isEn ? "Good lighting" : "Đủ sáng, không khuất khớp"}</span>
+                </div>
+
+                <button
+                  type="button"
+                  className="app-btn-primary live-center-cta"
+                  disabled={status === "loading"}
+                  onClick={startMirror}
+                >
+                  {status === "loading"
+                    ? isEn
+                      ? "Loading model..."
+                      : "Đang tải mô hình..."
+                    : isEn
+                    ? "▶ Turn On Webcam"
+                    : "▶ Bật Webcam & Bắt đầu"}
+                </button>
               </div>
             )}
           </div>
-          <div className="live-cue-banner">{liveCue}</div>
+
+          {/* Live Feedback Bar (only shows dynamic cue while running or after saving) */}
+          {status === "running" && (
+            <div className="live-cue-banner live-cue-active">
+              <span className="live-cue-dot" aria-hidden="true" />
+              <span>{liveCue}</span>
+            </div>
+          )}
         </div>
 
-        <aside className="card studio-inspector">
-          <div className="overline">{isEn ? "REAL-TIME METRICS" : "THÔNG SỐ THỜI GIAN THỰC"}</div>
-          <h3 style={{ marginTop: 6 }}>{isEn ? "Live Session Tracker" : "Theo dõi buổi tập"}</h3>
-
-          <div className="inspector-metrics" style={{ marginTop: 14 }}>
+        {/* Right: Real-Time Telemetry & Rep Feed */}
+        <aside className="card studio-inspector live-tracker-card">
+          <div className="live-tracker-head">
             <div>
+              <div className="overline">{isEn ? "REAL-TIME TELEMETRY" : "THÔNG SỐ THỜI GIAN THỰC"}</div>
+              <h3>{isEn ? "Session Tracker" : "Theo dõi buổi tập"}</h3>
+            </div>
+            <span className={`live-state-chip ${status === "running" ? "on" : ""}`}>
+              {status === "running" ? (isEn ? "Active" : "Đang đo") : isEn ? "Standby" : "Chờ bật"}
+            </span>
+          </div>
+
+          <div className="inspector-metrics">
+            <div className="live-kpi-accent">
               <span>{isEn ? "TOTAL REPS" : "TỔNG REP"}</span>
               <strong>{reps.length}</strong>
             </div>
             <div>
-              <span>{isEn ? "LIVE KNEE" : "GÓC GỐI SỐNG"}</span>
-              <strong>{liveKnee != null ? `${liveKnee.toFixed(0)}°` : "—"}</strong>
+              <span>{isEn ? "KNEE ANGLE" : "GÓC GỐI"}</span>
+              <strong className={liveKnee != null && liveKnee <= 102 ? "kpi-ok" : ""}>
+                {liveKnee != null ? `${liveKnee.toFixed(0)}°` : "—"}
+              </strong>
             </div>
             <div>
-              <span>{isEn ? "LIVE TRUNK" : "NGẢ THÂN SỐNG"}</span>
-              <strong>{liveTrunk != null ? `${liveTrunk.toFixed(0)}°` : "—"}</strong>
+              <span>{isEn ? "TRUNK LEAN" : "NGẢ THÂN"}</span>
+              <strong className={liveTrunk != null && liveTrunk > 45 ? "kpi-warn" : ""}>
+                {liveTrunk != null ? `${liveTrunk.toFixed(0)}°` : "—"}
+              </strong>
             </div>
           </div>
 
-          <div className="live-summary-pill">
-            {isEn ? "Target depth met (≤ 102°):" : "Đạt độ sâu tham chiếu (≤ 102°):"} <b>{goodReps}/{reps.length}</b> rep
+          {/* Depth Target Progress Bar */}
+          <div className="live-depth-meter">
+            <div className="live-depth-top">
+              <span>{isEn ? "Target depth met (≤ 102°)" : "Đạt độ sâu chuẩn (≤ 102°)"}</span>
+              <b>
+                {goodReps}/{reps.length} rep {reps.length > 0 ? `(${goodPct}%)` : ""}
+              </b>
+            </div>
+            <div className="live-depth-track">
+              <div className="live-depth-fill" style={{ width: `${goodPct}%` }} />
+            </div>
           </div>
 
-          <div className="live-rep-list">
-            {reps.length === 0 ? (
-              <p className="muted" style={{ margin: "12px 0 0" }}>
-                Chưa có rep nào được ghi nhận. Khi bạn hạ xuống và đứng lên, từng rep sẽ xuất hiện tại đây.
-              </p>
-            ) : (
-              reps.map((r) => (
-                <div key={r.rep} className="live-rep-row">
-                  <strong>Rep #{r.rep}</strong>
-                  <span>Gối đáy: {r.minKnee}° · Ngả thân: {r.maxTrunk}°</span>
-                  <span className={`status-chip ${r.goodDepth ? "completed" : "warn"}`}>
-                    {r.goodDepth ? "Đủ sâu" : "Hơi nông"}
-                  </span>
+          {/* Rep List */}
+          <div className="live-rep-section">
+            <span className="live-rep-title">{isEn ? "RECORDED REPS" : "NHỊP ĐÃ GHI NHẬN"}</span>
+            <div className="live-rep-list">
+              {reps.length === 0 ? (
+                <div className="live-empty-box">
+                  <p>
+                    {isEn
+                      ? "Each completed squat will appear here with knee depth and trunk lean."
+                      : "Mỗi rep Squat hoàn chỉnh sẽ tự động hiện tại đây kèm góc gối và độ ngả thân."}
+                  </p>
                 </div>
-              ))
-            )}
+              ) : (
+                reps.map((r) => (
+                  <div key={r.rep} className="live-rep-row">
+                    <strong>Rep #{r.rep}</strong>
+                    <span>
+                      {isEn ? "Knee" : "Gối"} <b>{r.minKnee}°</b> · {isEn ? "Trunk" : "Thân"} <b>{r.maxTrunk}°</b>
+                    </span>
+                    <span className={`v2-pill ${r.goodDepth ? "ok" : "warn"}`}>
+                      {r.goodDepth ? (isEn ? "Good depth" : "Đủ sâu") : isEn ? "Shallow" : "Hơi nông"}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
 
-          <p className="disclaimer">
-            Gương tập trực tiếp dùng mô hình MediaPipe Lite trên trình duyệt để ưu tiên tốc độ. Để phân tích chuyên sâu &amp; lưu lịch sử dài hạn, hãy dùng Studio phân tích video.
+          <p className="live-foot-note">
+            {isEn
+              ? "MediaPipe Lite · 100% local in browser · Click Finish & Save to log into your Workout History."
+              : "MediaPipe Lite · 100% cục bộ · Bấm Kết thúc & Lưu để ghi vào Nhật ký luyện tập."}
           </p>
         </aside>
       </section>
