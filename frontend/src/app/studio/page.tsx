@@ -896,16 +896,14 @@ function StudioInner() {
                   )}
 
                   {/* Bottom Action Footer */}
-                  <div className="studio-submit-footer">
-                    <span className="studio-ready-hint">
-                      {file
-                        ? lang === "en"
-                          ? "✓ Ready — click Analyze to extract 33 joints and generate your Form Score."
-                          : "✓ Đã sẵn sàng — nhấn Bắt đầu phân tích để trích xuất 33 khớp và chấm điểm Form."
-                        : lang === "en"
-                        ? "Select a video in Step 1 to enable analysis."
-                        : "Chọn video ở Bước 1 để bật nút phân tích."}
-                    </span>
+                  <div className={`studio-submit-footer ${file ? "ready" : ""}`}>
+                    {!file && (
+                      <span className="studio-ready-hint">
+                        {lang === "en"
+                          ? "Select a video in Step 1 to begin."
+                          : "Chọn video ở Bước 1 để bắt đầu."}
+                      </span>
+                    )}
 
                     <button className="app-btn-primary studio-submit-btn" type="submit" disabled={!file || busy}>
                       {busy
