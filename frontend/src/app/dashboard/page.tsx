@@ -246,7 +246,7 @@ function ProgressTrendChart({
   onSelect: (id: string) => void;
 }) {
   const isEn = lang === "en";
-  const [chartMode, setChartMode] = useState<"angles" | "score">("angles");
+  const [chartMode, setChartMode] = useState<"score" | "angles">("score");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const valid = points.filter(
@@ -285,8 +285,23 @@ function ProgressTrendChart({
   const plotH = H - pad.t - pad.b;
   const baseY = pad.t + plotH;
 
-  const yMin = chartMode === "score" ? 30 : 15;
-  const yMax = chartMode === "score" ? 105 : 135;
+  const yMin = chartMode === "score" ? 20 : 0;
+  const yMax = chartMode === "score" ? 105 : 125;
+
+  // Disambiguate X-axis labels when multiple sessions occur on the same date (e.g. 30/12 #1, 30/12 #2)
+  const dateTotals: Record<string, number> = {};
+  for (const p of valid) {
+    const dk = fmtShortDate(p.created_at);
+    dateTotals[dk] = (dateTotals[dk] || 0) + 1;
+  }
+  const dateSeen: Record<string, number> = {};
+  const xLabels = valid.map((p, idx) => {
+    const dk = fmtShortDate(p.created_at);
+    if (!dk) return `#${idx + 1}`;
+    if ((dateTotals[dk] || 0) <= 1) return dk;
+    dateSeen[dk] = (dateSeen[dk] || 0) + 1;
+    return `${dk} #${dateSeen[dk]}`;
+  });
 
   const xFor = (idx: number) =>
     valid.length === 1 ? pad.l + plotW / 2 : pad.l + innerX + (idx / (valid.length - 1)) * usableW;
@@ -362,17 +377,17 @@ function ProgressTrendChart({
         <div className="trend-mode-pills" role="tablist">
           <button
             type="button"
-            className={chartMode === "angles" ? "active" : ""}
-            onClick={() => setChartMode("angles")}
-          >
-            {isEn ? "Angles" : "Góc khớp"}
-          </button>
-          <button
-            type="button"
             className={chartMode === "score" ? "active" : ""}
             onClick={() => setChartMode("score")}
           >
-            {isEn ? "Score" : "Điểm Form"}
+            {isEn ? "Form Score" : "Điểm Form"}
+          </button>
+          <button
+            type="button"
+            className={chartMode === "angles" ? "active" : ""}
+            onClick={() => setChartMode("angles")}
+          >
+            {isEn ? "Angles (°)" : "Góc khớp (°)"}
           </button>
         </div>
       </div>
@@ -382,7 +397,7 @@ function ProgressTrendChart({
         {hovered && (
           <div className="evil-tooltip trend-v3-tooltip" style={{ left: `${hoverXPct}%` }}>
             <span className="evil-tt-time">
-              {fmtShortDate(hovered.created_at)} · {hovered.rep_count} rep
+              {fmtShortDate(hovered.created_at)} · {fmtTime(hovered.created_at)} · {hovered.rep_count} rep
             </span>
             <div className="trend-tt-file">{hovered.label}</div>
             {hovered.form_score != null && (
@@ -453,7 +468,7 @@ function ProgressTrendChart({
           )}
 
           {/* Horizontal reference lines */}
-          {(chartMode === "angles" ? [100, 70, 45] : [100, 80, 60, 40]).map((deg) => {
+          {(chartMode === "angles" ? [100, 70, 45, 20] : [100, 80, 60, 40]).map((deg) => {
             const isTarget = (chartMode === "angles" && (deg === 100 || deg === 45)) || (chartMode === "score" && deg === 80);
             return (
               <g key={deg}>
@@ -637,7 +652,7 @@ function ProgressTrendChart({
                 fill={hoverIdx === idx ? "var(--app-accent)" : "var(--chart-axis, currentColor)"}
                 opacity={hoverIdx === idx ? "1" : "0.72"}
               >
-                {fmtShortDate(p.created_at) || `#${idx + 1}`}
+                {xLabels[idx]}
               </text>
             );
           })}
