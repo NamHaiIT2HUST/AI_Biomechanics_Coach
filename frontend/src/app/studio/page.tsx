@@ -7,6 +7,7 @@ import { AppShell } from "../../components/AppShell";
 import { CoachChatPanel } from "../../components/CoachChatPanel";
 import { FormScoreRing } from "../../components/FormScoreRing";
 import { KinematicsChart, type KinematicsSeries } from "../../components/KinematicsChart";
+import { OnboardingGuideModal } from "../../components/OnboardingGuideModal";
 import { RepCompareCard } from "../../components/RepCompareCard";
 import { RepTimelineBar } from "../../components/RepTimelineBar";
 import { VideoSkeletonOverlay } from "../../components/VideoSkeletonOverlay";
@@ -296,6 +297,7 @@ function StudioInner() {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const [cameraView, setCameraView] = useState("side_90deg");
   const [countMode, setCountMode] = useState("standard");
   const [bilateralSupplement, setBilateralSupplement] = useState(false);
@@ -592,8 +594,10 @@ function StudioInner() {
       topActions={topActions}
       contentClassName={inStudio ? "content-studio" : ""}
     >
-      {({ lang }) => (
+      {({ user, lang }) => (
         <>
+          <OnboardingGuideModal userName={user.full_name} open={showGuide} lang={lang} onClose={() => setShowGuide(false)} />
+
           {!inStudio ? (
             <div className="studio-upload-stage">
               <div className="v2-page-head">
@@ -606,8 +610,18 @@ function StudioInner() {
                   </p>
                 </div>
                 <div className="v2-head-actions">
+                  <button type="button" className="app-btn-ghost guide-trigger-btn" onClick={() => setShowGuide(true)}>
+                    <span className="guide-ico-wrap" aria-hidden="true">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="12" r="9.5" />
+                        <path d="M9.4 9.5a2.7 2.7 0 0 1 5.1.9c0 1.7-2.5 2.2-2.5 3.6" />
+                        <circle cx="12" cy="17.2" r="0.8" fill="currentColor" stroke="none" />
+                      </svg>
+                    </span>
+                    <span>{lang === "en" ? "Filming Guide" : "Hướng dẫn quay"}</span>
+                  </button>
                   <Link href="/live" className="app-btn-ghost">
-                    {lang === "en" ? "Use Live Webcam →" : "Hoặc dùng Gương Live →"}
+                    {lang === "en" ? "Live Mirror →" : "Gương Live →"}
                   </Link>
                 </div>
               </div>
@@ -642,6 +656,19 @@ function StudioInner() {
                 </section>
               ) : (
                 <form className="v2-card studio-upload-card" onSubmit={submit}>
+                  {/* STEP 1: Select Video */}
+                  <div className="studio-step-head">
+                    <span className={`studio-step-num ${file ? "done" : "active"}`}>{file ? "✓" : "1"}</span>
+                    <div>
+                      <strong>{lang === "en" ? "Select your Squat video" : "Bước 1 · Chọn video Squat"}</strong>
+                      <small>
+                        {lang === "en"
+                          ? "Side-on 90° angle · 2–3m full body · MP4/MOV up to 100 MiB"
+                          : "Quay ngang hông 90° · Cách 2–3m thấy trọn thân · MP4/MOV tối đa 100 MiB"}
+                      </small>
+                    </div>
+                  </div>
+
                   <input
                     ref={fileRef}
                     id="video-upload"
@@ -676,14 +703,17 @@ function StudioInner() {
                       </span>
                       <strong>
                         {lang === "en"
-                          ? "Choose a Squat video or drag & drop here"
-                          : "Chọn video Squat hoặc kéo thả vào đây"}
+                          ? "Drag & drop your Squat video here"
+                          : "Kéo thả video Squat vào đây"}
                       </strong>
-                      <span>
-                        {lang === "en"
-                          ? "Supports MP4, MOV · Up to 100 MiB · Processed 100% locally"
-                          : "Hỗ trợ MP4, MOV · Tối đa 100 MiB · Xử lý 100% cục bộ"}
+                      <span className="studio-drop-cta-pill">
+                        {lang === "en" ? "Browse file from device" : "Chọn tệp từ máy tính"}
                       </span>
+                      <small className="studio-drop-sub">
+                        {lang === "en"
+                          ? "MP4 or MOV · ≤ 100 MiB · 100% local processing"
+                          : "Định dạng MP4 hoặc MOV · Tối đa 100 MiB · Xử lý 100% cục bộ"}
+                      </small>
                     </label>
                   ) : (
                     <div className="studio-selected-card panel-enter">
@@ -755,44 +785,96 @@ function StudioInner() {
                     </div>
                   )}
 
-                  {/* Compact Single-Row Config + Primary CTA */}
-                  <div className="studio-config-bar">
-                    <div className="studio-cfg-field">
-                      <label htmlFor="camera-view">{lang === "en" ? "Camera angle" : "Góc quay"}</label>
-                      <select id="camera-view" value={cameraView} disabled={busy} onChange={(e) => setCameraView(e.target.value)}>
-                        <option value="side_90deg">{lang === "en" ? "Side 90° (recommended)" : "Bên hông 90° (khuyến nghị)"}</option>
-                        <option value="front_0deg">{lang === "en" ? "Front 0°" : "Trực diện 0°"}</option>
-                        <option value="unknown">{lang === "en" ? "Auto / Unknown" : "Tự động / Chưa rõ"}</option>
-                      </select>
+                  {/* STEP 2: High-Contrast Analysis Parameters */}
+                  <div className="studio-step-panel">
+                    <div className="studio-step-head">
+                      <span className={`studio-step-num ${file ? "active" : ""}`}>2</span>
+                      <div>
+                        <strong>{lang === "en" ? "Analysis settings" : "Bước 2 · Cấu hình đo góc & đếm rep"}</strong>
+                        <small>
+                          {lang === "en"
+                            ? "Recommended defaults are pre-selected — adjust only if your clip differs."
+                            : "Đã chọn sẵn thông số chuẩn khuyến nghị — chỉ cần đổi nếu góc quay hoặc nhịp tập khác."}
+                        </small>
+                      </div>
                     </div>
 
-                    <div className="studio-cfg-field">
-                      <label htmlFor="count-mode">{lang === "en" ? "Rep cadence" : "Tốc độ đếm rep"}</label>
-                      <select id="count-mode" value={countMode} disabled={busy} onChange={(e) => setCountMode(e.target.value)}>
-                        <option value="standard">{lang === "en" ? "Standard (≥ 1.0s)" : "Mặc định (≥ 1,0s)"}</option>
-                        <option value="fast">{lang === "en" ? "Fast (≥ 0.8s)" : "Nhanh (≥ 0,8s)"}</option>
-                      </select>
+                    <div className="studio-params-grid">
+                      {/* Camera View */}
+                      <div className="studio-param-box">
+                        <label htmlFor="camera-view" className="studio-param-label">
+                          {lang === "en" ? "Camera angle" : "Góc quay video"}
+                        </label>
+                        <select
+                          id="camera-view"
+                          className="studio-param-select"
+                          value={cameraView}
+                          disabled={busy}
+                          onChange={(e) => setCameraView(e.target.value)}
+                        >
+                          <option value="side_90deg">{lang === "en" ? "Side 90° (recommended)" : "Bên hông 90° (khuyến nghị)"}</option>
+                          <option value="front_0deg">{lang === "en" ? "Front 0°" : "Trực diện 0°"}</option>
+                          <option value="unknown">{lang === "en" ? "Auto / Unknown" : "Tự động / Chưa rõ"}</option>
+                        </select>
+                        <small className="studio-param-hint">
+                          {lang === "en"
+                            ? "Side 90° gives the most accurate knee & trunk angles."
+                            : "Góc ngang 90° đo độ sâu gối và độ ngả thân chuẩn nhất."}
+                        </small>
+                      </div>
+
+                      {/* Rep Cadence Segmented Control */}
+                      <div className="studio-param-box">
+                        <span className="studio-param-label">{lang === "en" ? "Rep speed" : "Tốc độ đếm rep"}</span>
+                        <div className="studio-seg-group" role="group" aria-label={lang === "en" ? "Rep speed" : "Tốc độ đếm rep"}>
+                          <button
+                            type="button"
+                            className={countMode === "standard" ? "active" : ""}
+                            disabled={busy}
+                            onClick={() => setCountMode("standard")}
+                          >
+                            {lang === "en" ? "Standard (≥1.0s)" : "Chuẩn (≥1,0s)"}
+                          </button>
+                          <button
+                            type="button"
+                            className={countMode === "fast" ? "active" : ""}
+                            disabled={busy}
+                            onClick={() => setCountMode("fast")}
+                          >
+                            {lang === "en" ? "Fast (≥0.8s)" : "Nhanh (≥0,8s)"}
+                          </button>
+                        </div>
+                        <small className="studio-param-hint">
+                          {lang === "en"
+                            ? "Use Fast for rapid tempo squats or short clips."
+                            : "Chọn Nhanh nếu nhịp Squat nhanh hoặc clip ngắn."}
+                        </small>
+                      </div>
+
+                      {/* Bilateral Supplement Toggle Switch */}
+                      <div className="studio-param-box">
+                        <div className="studio-switch-top">
+                          <span className="studio-param-label">
+                            {lang === "en" ? "Bilateral recovery" : "Bổ sung rep 2 bên"}
+                          </span>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={bilateralSupplement}
+                            disabled={busy}
+                            className={`studio-switch ${bilateralSupplement ? "on" : ""}`}
+                            onClick={() => setBilateralSupplement((v) => !v)}
+                          >
+                            <span />
+                          </button>
+                        </div>
+                        <small className="studio-param-hint">
+                          {lang === "en"
+                            ? "Optional mode (0 FP on REHAB24-6 test) to avoid missed reps when one leg is occluded."
+                            : "Chế độ thử nghiệm giúp giảm sót rep khi một bên chân hơi bị khuất."}
+                        </small>
+                      </div>
                     </div>
-
-                    <label className="studio-toggle-chip" title={lang === "en" ? "Validated opt-in bilateral recovery" : "Tùy chọn thử nghiệm giúp giảm sót rep"}>
-                      <input
-                        type="checkbox"
-                        checked={bilateralSupplement}
-                        disabled={busy}
-                        onChange={(e) => setBilateralSupplement(e.target.checked)}
-                      />
-                      <span>{lang === "en" ? "Bilateral supplement" : "Bổ sung rep 2 bên"}</span>
-                    </label>
-
-                    <button className="app-btn-primary studio-submit-btn" type="submit" disabled={!file || busy}>
-                      {busy
-                        ? lang === "en"
-                          ? "Analyzing..."
-                          : "Đang xử lý..."
-                        : lang === "en"
-                        ? "▶ Analyze Video"
-                        : "▶ Bắt đầu phân tích"}
-                    </button>
                   </div>
 
                   {error && (
@@ -813,12 +895,27 @@ function StudioInner() {
                     </div>
                   )}
 
-                  {/* Concise 1-Line Pre-Flight Checklist */}
-                  <div className="studio-preflight-bar">
-                    <span>✓ {lang === "en" ? "90° side-on" : "Góc ngang 90°"}</span>
-                    <span>✓ {lang === "en" ? "2–3m full body" : "Cách 2–3m trọn thân"}</span>
-                    <span>✓ {lang === "en" ? "Clear lighting · ≥ 30 FPS" : "Đủ sáng · ≥ 30 FPS"}</span>
-                    <span>✓ {lang === "en" ? "3–10 natural reps" : "3–10 rep tự nhiên"}</span>
+                  {/* Bottom Action Footer */}
+                  <div className="studio-submit-footer">
+                    <span className="studio-ready-hint">
+                      {file
+                        ? lang === "en"
+                          ? "✓ Ready — click Analyze to extract 33 joints and generate your Form Score."
+                          : "✓ Đã sẵn sàng — nhấn Bắt đầu phân tích để trích xuất 33 khớp và chấm điểm Form."
+                        : lang === "en"
+                        ? "Select a video in Step 1 to enable analysis."
+                        : "Chọn video ở Bước 1 để bật nút phân tích."}
+                    </span>
+
+                    <button className="app-btn-primary studio-submit-btn" type="submit" disabled={!file || busy}>
+                      {busy
+                        ? lang === "en"
+                          ? "Analyzing..."
+                          : "Đang xử lý..."
+                        : lang === "en"
+                        ? "▶ Start Analysis"
+                        : "▶ Bắt đầu phân tích"}
+                    </button>
                   </div>
                 </form>
               )}
