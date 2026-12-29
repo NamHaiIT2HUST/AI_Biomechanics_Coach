@@ -1579,3 +1579,71 @@ html{scroll-behavior:smooth}
 .coach-trace-box li{display:grid;gap:2px;line-height:1.38}
 .coach-trace-box code{width:fit-content;font-size:10.5px;font-weight:700;color:var(--app-accent);background:rgba(216,243,112,.1);padding:1px 6px;border-radius:4px}
 .app-shell-v2.app-light .coach-trace-box code{color:#174731;background:#e7f4ea}
+
+/* ── Liquid Glass Surfaces, EvilCharts Tooltips & Bento/Transitions.dev Polish ── */
+.app-shell-v2 .v2-card,.app-shell-v2 .card,.app-shell-v2 .studio-strip,.app-shell-v2 .five-sec-card,.app-shell-v2 .coach-chat-card,.app-shell-v2 .onb-modal{
+  backdrop-filter:blur(14px) saturate(135%);
+  -webkit-backdrop-filter:blur(14px) saturate(135%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 12px 30px rgba(0,0,0,.22);
+}
+.app-shell-v2.app-light .v2-card,.app-shell-v2.app-light .card,.app-shell-v2.app-light .studio-strip,.app-shell-v2.app-light .five-sec-card,.app-shell-v2.app-light .coach-chat-card,.app-shell-v2.app-light .onb-modal{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 8px 24px rgba(16,42,30,.06);
+}
+.app-topbar-v2{
+  backdrop-filter:blur(16px) saturate(140%);
+  -webkit-backdrop-filter:blur(16px) saturate(140%);
+  box-shadow:inset 0 -1px 0 rgba(255,255,255,.06);
+}
+.app-shell-v2 .v2-kpi-box{
+  backdrop-filter:blur(10px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+  transition:transform .22s cubic-bezier(.22,1,.36,1),border-color .22s ease;
+}
+.app-shell-v2 .v2-kpi-box:hover{transform:translateY(-2px);border-color:rgba(216,243,112,.34)}
+
+/* Tabular numerals for zero-jitter biomechanical metrics (Arc UI / BoardUI craft) */
+.v2-kpi-box strong,.v2-mini-kpis b,.studio-kpis b,.inspector-metrics strong,.adv-grid strong,.score-ring-center strong,.delta-pill b,.pb-clock,.elapsed-pill{
+  font-variant-numeric:tabular-nums;
+}
+
+/* Transitions.dev staggered Bento reveal */
+.v2-bento-top > *:nth-child(1),.v2-kpi-strip > *:nth-child(1){animation:panelEnter .32s .02s cubic-bezier(.22,1,.36,1) both}
+.v2-bento-top > *:nth-child(2),.v2-kpi-strip > *:nth-child(2){animation:panelEnter .32s .07s cubic-bezier(.22,1,.36,1) both}
+.v2-kpi-strip > *:nth-child(3){animation:panelEnter .32s .12s cubic-bezier(.22,1,.36,1) both}
+.v2-kpi-strip > *:nth-child(4){animation:panelEnter .32s .17s cubic-bezier(.22,1,.36,1) both}
+
+/* EvilCharts Floating Liquid Glass Tooltip */
+.evil-chart-host{position:relative}
+.evil-svg-wrap{position:relative}
+.evil-tooltip{
+  position:absolute;
+  top:6px;
+  transform:translateX(-50%);
+  z-index:8;
+  pointer-events:none;
+  min-width:132px;
+  padding:8px 10px;
+  border-radius:10px;
+  background:rgba(7,22,17,.88);
+  border:1px solid rgba(216,243,112,.34);
+  backdrop-filter:blur(12px) saturate(150%);
+  -webkit-backdrop-filter:blur(12px) saturate(150%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 12px 26px rgba(0,0,0,.38);
+  color:#edf7f1;
+  font-size:11.5px;
+  display:grid;
+  gap:3px;
+  font-variant-numeric:tabular-nums;
+  animation:panelEnter .16s cubic-bezier(.22,1,.36,1) both;
+}
+.evil-tooltip div{display:flex;align-items:center;gap:5px}
+.evil-tooltip b{margin-left:auto;color:#fff}
+.evil-tt-time{font-size:10.5px;font-weight:800;letter-spacing:.04em;color:#d8f370;padding-bottom:3px;border-bottom:1px solid rgba(255,255,255,.1)}
+.app-shell-v2.app-light .evil-tooltip{
+  background:rgba(255,255,255,.94);
+  border-color:#b7d9a8;
+  color:#10291f;
+  box-shadow:inset 0 1px 0 #fff,0 10px 24px rgba(16,42,30,.12);
+}
+.app-shell-v2.app-light .evil-tooltip b{color:#0d261c}
+.app-shell-v2.app-light .evil-tt-time{color:#1b5c3b;border-bottom-color:#dce8da}

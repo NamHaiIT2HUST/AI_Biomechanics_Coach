@@ -34,6 +34,7 @@ type TrendPoint = {
   created_at: string;
   label: string;
   rep_count: number;
+  form_score?: number | null;
   mean_knee_depth_deg: number | null;
   mean_trunk_lean_deg: number | null;
 };
@@ -74,6 +75,7 @@ function fmtShortDate(iso: string): string {
 }
 
 function CleanTrendChart({ points, onSelect }: { points: TrendPoint[]; onSelect: (id: string) => void }) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const valid = points.filter((p) => p.mean_knee_depth_deg != null || p.mean_trunk_lean_deg != null);
   if (valid.length === 0) {
     return (
@@ -87,10 +89,11 @@ function CleanTrendChart({ points, onSelect }: { points: TrendPoint[]; onSelect:
   }
 
   const W = 560;
-  const H = 185;
-  const pad = { l: 38, r: 18, t: 14, b: 30 };
+  const H = 192;
+  const pad = { l: 38, r: 18, t: 16, b: 30 };
   const plotW = W - pad.l - pad.r;
   const plotH = H - pad.t - pad.b;
+  const baseY = pad.t + plotH;
   const yMin = 15;
   const yMax = 135;
 
@@ -101,60 +104,130 @@ function CleanTrendChart({ points, onSelect }: { points: TrendPoint[]; onSelect:
   };
 
   const kneeCoords = valid
-    .map((p, idx) => (p.mean_knee_depth_deg != null ? { x: xFor(idx), y: yFor(p.mean_knee_depth_deg), p } : null))
-    .filter((v): v is { x: number; y: number; p: TrendPoint } => v !== null);
+    .map((p, idx) => (p.mean_knee_depth_deg != null ? { x: xFor(idx), y: yFor(p.mean_knee_depth_deg), idx, p } : null))
+    .filter((v): v is { x: number; y: number; idx: number; p: TrendPoint } => v !== null);
   const trunkCoords = valid
-    .map((p, idx) => (p.mean_trunk_lean_deg != null ? { x: xFor(idx), y: yFor(p.mean_trunk_lean_deg), p } : null))
-    .filter((v): v is { x: number; y: number; p: TrendPoint } => v !== null);
+    .map((p, idx) => (p.mean_trunk_lean_deg != null ? { x: xFor(idx), y: yFor(p.mean_trunk_lean_deg), idx, p } : null))
+    .filter((v): v is { x: number; y: number; idx: number; p: TrendPoint } => v !== null);
 
   const kneePath = kneeCoords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
   const trunkPath = trunkCoords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+  const kneeArea =
+    kneeCoords.length > 1
+      ? `${kneePath} L${kneeCoords[kneeCoords.length - 1].x.toFixed(1)},${baseY.toFixed(1)} L${kneeCoords[0].x.toFixed(1)},${baseY.toFixed(1)} Z`
+      : "";
+  const trunkArea =
+    trunkCoords.length > 1
+      ? `${trunkPath} L${trunkCoords[trunkCoords.length - 1].x.toFixed(1)},${baseY.toFixed(1)} L${trunkCoords[0].x.toFixed(1)},${baseY.toFixed(1)} Z`
+      : "";
+
+  const hovered = hoverIdx != null ? valid[hoverIdx] : null;
+  const hoverPct = hoverIdx != null ? Math.min(82, Math.max(14, (xFor(hoverIdx) / W) * 100)) : 50;
 
   return (
-    <div className="trend-v2">
+    <div className="trend-v2 evil-chart-host">
       <div className="trend-v2-legend">
-        <span><i style={{ background: "#d8f370" }} /> Góc gối (°)</span>
-        <span><i style={{ background: "#38bdf8" }} /> Ngả thân (°)</span>
+        <span><i style={{ background: "var(--chart-knee, #d8f370)" }} /> Góc gối (°)</span>
+        <span><i style={{ background: "var(--chart-trunk, #38bdf8)" }} /> Ngả thân (°)</span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="trend-v2-svg" role="img" aria-label="Xu hướng kỹ thuật">
-        {[30, 65, 100].map((tick) => (
-          <g key={tick}>
+      <div className="evil-svg-wrap">
+        {hovered && (
+          <div className="evil-tooltip" style={{ left: `${hoverPct}%` }} aria-hidden="true">
+            <span className="evil-tt-time">
+              {fmtShortDate(hovered.created_at)} · {hovered.rep_count} rep
+              {hovered.form_score != null ? ` · ${hovered.form_score}/100` : ""}
+            </span>
+            <div>
+              <i className="dot-knee" /> Gối: <b>{hovered.mean_knee_depth_deg != null ? `${hovered.mean_knee_depth_deg}°` : "—"}</b>
+            </div>
+            <div>
+              <i className="dot-trunk" /> Thân: <b>{hovered.mean_trunk_lean_deg != null ? `${hovered.mean_trunk_lean_deg}°` : "—"}</b>
+            </div>
+          </div>
+        )}
+        <svg viewBox={`0 0 ${W} ${H}`} className="trend-v2-svg" role="img" aria-label="Xu hướng kỹ thuật">
+          <defs>
+            <linearGradient id="trendKneeGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--chart-knee, #d8f370)" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="var(--chart-knee, #d8f370)" stopOpacity="0.01" />
+            </linearGradient>
+            <linearGradient id="trendTrunkGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--chart-trunk, #38bdf8)" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="var(--chart-trunk, #38bdf8)" stopOpacity="0.01" />
+            </linearGradient>
+          </defs>
+
+          {[30, 65, 100].map((tick) => (
+            <g key={tick}>
+              <line
+                x1={pad.l}
+                x2={W - pad.r}
+                y1={yFor(tick)}
+                y2={yFor(tick)}
+                stroke={tick === 100 ? "rgba(216,243,112,0.35)" : "var(--chart-grid, rgba(148,179,165,0.16))"}
+                strokeDasharray={tick === 100 ? "4 4" : undefined}
+              />
+              <text x={pad.l - 8} y={yFor(tick) + 4} textAnchor="end" fontSize="10.5" fill="var(--chart-axis, currentColor)" opacity="0.72">
+                {tick}°
+              </text>
+            </g>
+          ))}
+
+          {kneeArea && <path d={kneeArea} fill="url(#trendKneeGrad)" />}
+          {trunkArea && <path d={trunkArea} fill="url(#trendTrunkGrad)" />}
+          {kneePath && <path d={kneePath} fill="none" stroke="var(--chart-knee, #d8f370)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
+          {trunkPath && <path d={trunkPath} fill="none" stroke="var(--chart-trunk, #38bdf8)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />}
+
+          {hoverIdx != null && (
             <line
-              x1={pad.l}
-              x2={W - pad.r}
-              y1={yFor(tick)}
-              y2={yFor(tick)}
-              stroke={tick === 100 ? "rgba(216,243,112,0.35)" : "rgba(148,179,165,0.16)"}
-              strokeDasharray={tick === 100 ? "4 4" : undefined}
+              x1={xFor(hoverIdx)}
+              x2={xFor(hoverIdx)}
+              y1={pad.t}
+              y2={baseY}
+              stroke="var(--app-ink, #edf7f1)"
+              strokeOpacity="0.28"
+              strokeDasharray="3 3"
+              pointerEvents="none"
             />
-            <text x={pad.l - 8} y={yFor(tick) + 4} textAnchor="end" fontSize="10.5" fill="currentColor" opacity="0.55">
-              {tick}°
+          )}
+
+          {kneeCoords.map((c) => {
+            const active = hoverIdx === c.idx;
+            return (
+              <g
+                key={`k-${c.p.id}`}
+                style={{ cursor: "pointer" }}
+                onMouseEnter={() => setHoverIdx(c.idx)}
+                onMouseLeave={() => setHoverIdx(null)}
+                onClick={() => onSelect(c.p.id)}
+              >
+                {active && <circle cx={c.x} cy={c.y} r="10" fill="var(--chart-knee, #d8f370)" opacity="0.22" />}
+                <circle cx={c.x} cy={c.y} r={active ? "6.2" : "4.8"} fill="var(--chart-knee, #d8f370)" stroke="#081813" strokeWidth="2" />
+              </g>
+            );
+          })}
+          {trunkCoords.map((c) => {
+            const active = hoverIdx === c.idx;
+            return (
+              <g
+                key={`t-${c.p.id}`}
+                style={{ cursor: "pointer" }}
+                onMouseEnter={() => setHoverIdx(c.idx)}
+                onMouseLeave={() => setHoverIdx(null)}
+                onClick={() => onSelect(c.p.id)}
+              >
+                <circle cx={c.x} cy={c.y} r={active ? "5.4" : "4.2"} fill="var(--chart-trunk, #38bdf8)" stroke="#081813" strokeWidth="1.6" />
+              </g>
+            );
+          })}
+
+          {valid.map((p, idx) => (
+            <text key={`x-${p.id}`} x={xFor(idx)} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--chart-axis, currentColor)" opacity="0.72">
+              {fmtShortDate(p.created_at) || `#${idx + 1}`}
             </text>
-          </g>
-        ))}
-
-        {kneePath && <path d={kneePath} fill="none" stroke="#d8f370" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />}
-        {trunkPath && <path d={trunkPath} fill="none" stroke="#38bdf8" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />}
-
-        {kneeCoords.map((c) => (
-          <g key={`k-${c.p.id}`} style={{ cursor: "pointer" }} onClick={() => onSelect(c.p.id)}>
-            <circle cx={c.x} cy={c.y} r="5" fill="#d8f370" stroke="#081813" strokeWidth="2" />
-            <title>{`${c.p.label}: Gối ${c.p.mean_knee_depth_deg}° — nhấn để mở Studio`}</title>
-          </g>
-        ))}
-        {trunkCoords.map((c) => (
-          <g key={`t-${c.p.id}`} style={{ cursor: "pointer" }} onClick={() => onSelect(c.p.id)}>
-            <circle cx={c.x} cy={c.y} r="4.2" fill="#38bdf8" stroke="#081813" strokeWidth="1.6" />
-            <title>{`${c.p.label}: Thân ${c.p.mean_trunk_lean_deg}°`}</title>
-          </g>
-        ))}
-
-        {valid.map((p, idx) => (
-          <text key={`x-${p.id}`} x={xFor(idx)} y={H - 8} textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.55">
-            {fmtShortDate(p.created_at) || `#${idx + 1}`}
-          </text>
-        ))}
-      </svg>
+          ))}
+        </svg>
+      </div>
     </div>
   );
 }
