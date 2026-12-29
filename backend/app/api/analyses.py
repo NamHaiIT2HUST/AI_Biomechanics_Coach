@@ -399,7 +399,8 @@ async def create_analysis(
     count_mode: Literal['standard', 'fast'] = Form('standard'),
     bilateral_supplement: bool = Form(False),
 ):
-    original_name = Path(file.filename or '').name or None
+    raw_name = Path(file.filename or '').name
+    original_name = raw_name[:180] if raw_name else None
     extension = Path(file.filename or '').suffix.lower()
     if extension not in ('.mp4', '.mov'):
         await file.close()

@@ -215,6 +215,8 @@ def change_password(payload: ChangePasswordRequest, request: Request):
     user = require_user(request)
     if not verify_password(payload.current_password, user['password_hash']):
         raise HTTPException(status_code=400, detail='Mật khẩu hiện tại không đúng.')
+    if payload.new_password == payload.current_password:
+        raise HTTPException(status_code=400, detail='Mật khẩu mới phải khác mật khẩu hiện tại.')
     try:
         new_hash = hash_password(payload.new_password)
     except ValueError as exc:

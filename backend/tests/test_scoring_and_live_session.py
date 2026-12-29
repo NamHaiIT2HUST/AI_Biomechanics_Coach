@@ -102,13 +102,19 @@ def test_live_session_save_and_change_password(tmp_path):
         other_hdr = {'Authorization': f"Bearer {second_login.json()['access_token']}"}
         assert client.get('/api/v1/auth/me', headers=other_hdr).status_code == 200
 
-        # Change password checks old password first
+        # Change password checks old password first & rejects identical password
         bad_pw = client.post(
             '/api/v1/auth/change-password',
             headers=hdr,
             json={'current_password': 'wrong', 'new_password': 'newpassword123'},
         )
         assert bad_pw.status_code == 400
+        same_pw = client.post(
+            '/api/v1/auth/change-password',
+            headers=hdr,
+            json={'current_password': 'oldpassword', 'new_password': 'oldpassword'},
+        )
+        assert same_pw.status_code == 400
 
         ok_pw = client.post(
             '/api/v1/auth/change-password',
