@@ -167,7 +167,9 @@ def _summarize_row(row: dict) -> AnalysisSummaryItem:
         if rule.get('status') == 'finding'
     )
 
-    source_type: Literal['video', 'live'] = 'live' if res.get('source') == 'live_webcam' else 'video'
+    orig_name = row.get('original_filename') or video_info.get('filename')
+    is_live = res.get('source') == 'live_webcam' or str(orig_name or '').lower().startswith('guong_live_')
+    source_type: Literal['video', 'live'] = 'live' if is_live else 'video'
     exercise_id = str(res.get('exercise_id') or 'squat')
 
     return AnalysisSummaryItem(
@@ -178,7 +180,7 @@ def _summarize_row(row: dict) -> AnalysisSummaryItem:
         camera_view=row['camera_view'],
         exercise_id=exercise_id,
         source_type=source_type,
-        original_filename=row.get('original_filename') or video_info.get('filename'),
+        original_filename=orig_name,
         outcome=res.get('outcome'),
         detected_rep_count=int(res.get('detected_rep_count') or 0),
         duration_s=video_info.get('duration_s'),
@@ -193,7 +195,7 @@ def _summarize_row(row: dict) -> AnalysisSummaryItem:
     )
 
 
-def check_video(path: Path):
+def check_video(path: Path, *, allow_fallback_fps: bool = False):
     capture = cv2.VideoCapture(str(path))
     try:
         if not capture.isOpened():
@@ -201,7 +203,9 @@ def check_video(path: Path):
         fps = capture.get(cv2.CAP_PROP_FPS)
         width = capture.get(cv2.CAP_PROP_FRAME_WIDTH)
         height = capture.get(cv2.CAP_PROP_FRAME_HEIGHT)
-        if not all(math.isfinite(value) and value > 0 for value in (fps, width, height)):
+        if not all(math.isfinite(value) and value > 0 for value in (width, height)):
+            raise ValueError('Video metadata is invalid')
+        if not allow_fallback_fps and (not math.isfinite(fps) or fps <= 0):
             raise ValueError('Video metadata is invalid')
         ok, _ = capture.read()
         if not ok:
@@ -409,9 +413,9 @@ async def create_analysis(
     raw_name = Path(file.filename or '').name
     original_name = raw_name[:180] if raw_name else None
     extension = Path(file.filename or '').suffix.lower()
-    if extension not in ('.mp4', '.mov'):
+    if extension not in ('.mp4', '.mov', '.webm'):
         await file.close()
-        raise HTTPException(status_code=415, detail='Only MP4 or MOV videos are supported.')
+        raise HTTPException(status_code=415, detail='Only MP4, MOV, or WEBM videos are supported.')
     user = get_optional_user(request)
     store = request.app.state.analysis_store
     max_pending = int(getattr(request.app.state, 'max_pending_jobs', settings.MAX_PENDING_JOBS))
@@ -437,7 +441,7 @@ async def create_analysis(
         if size == 0:
             raise HTTPException(status_code=422, detail='Video file is empty.')
         try:
-            await run_in_threadpool(check_video, temporary)
+            await run_in_threadpool(check_video, temporary, allow_fallback_fps=(extension == '.webm'))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         # Reserve our destination exclusively; never overwrite an existing video.
@@ -509,7 +513,13 @@ def get_video(analysis_id: UUID, request: Request):
     path = store.video_dir / row['video_name']
     if not path.is_file():
         raise HTTPException(status_code=404, detail='Video not found.')
-    media_type = 'video/quicktime' if path.suffix == '.mov' else 'video/mp4'
+    media_type = (
+        'video/quicktime'
+        if path.suffix == '.mov'
+        else 'video/webm'
+        if path.suffix == '.webm'
+        else 'video/mp4'
+    )
     return FileResponse(path, media_type=media_type, filename='video' + path.suffix, content_disposition_type='inline')
 
 

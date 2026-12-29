@@ -108,6 +108,9 @@ class PoseEngine:
         raw_width = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
         raw_height = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
         raw_total = cap.get(cv2.CAP_PROP_FRAME_COUNT)
+        is_webm = str(video_path).lower().endswith('.webm')
+        if is_webm and (not math.isfinite(fps) or fps <= 0 or fps > 120.0):
+            fps = 30.0
         if (not all(math.isfinite(v) for v in (fps, raw_width, raw_height, raw_total))
                 or fps <= 0 or raw_width < 1 or raw_height < 1 or raw_total < 0):
             cap.release()

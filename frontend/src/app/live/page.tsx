@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell, type AppLang } from "../../components/AppShell";
 import { apiFetch } from "../../lib/auth";
@@ -50,9 +51,12 @@ function speakVi(text: string, enabled: boolean) {
 
 function LiveMirrorContent({ lang }: { lang: AppLang }) {
   const isEn = lang === "en";
+  const router = useRouter();
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
   const landmarkerRef = useRef<any>(null);
   const rafRef = useRef<number>(0);
 
@@ -67,7 +71,9 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
   const [status, setStatus] = useState<"idle" | "loading" | "running" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [voiceOn, setVoiceOn] = useState(true);
+  const [recordVideo, setRecordVideo] = useState(true);
   const voiceRef = useRef(true);
+  const recordVideoRef = useRef(true);
   const [liveKnee, setLiveKnee] = useState<number | null>(null);
   const [liveTrunk, setLiveTrunk] = useState<number | null>(null);
   const [liveCue, setLiveCue] = useState("Đứng ngang hông cách camera 2–3 mét rồi bấm Bắt đầu.");
@@ -115,50 +121,136 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
     voiceRef.current = voiceOn;
   }, [voiceOn]);
 
-  const stopMirror = useCallback(async (saveToHistory = false) => {
-    cancelAnimationFrame(rafRef.current);
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setStatus("idle");
-    setLiveKnee(null);
-    setLiveTrunk(null);
+  useEffect(() => {
+    recordVideoRef.current = recordVideo;
+  }, [recordVideo]);
 
-    const recorded = [...repsRef.current].reverse(); // chronological order
-    if (saveToHistory && recorded.length > 0) {
-      setSaving(true);
-      setLiveCue("Đang lưu kết quả buổi tập vào Dashboard...");
-      try {
-        const dur = startedAtRef.current ? (Date.now() - startedAtRef.current) / 1000 : recorded.length * 3;
-        const res = await apiFetch("/api/v1/analyses/live-session", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            duration_s: Math.round(dur * 10) / 10,
-            reps: recorded.map((r) => ({
-              min_knee_angle: r.minKnee,
-              trunk_lean_at_bottom: r.maxTrunk,
-            })),
-          }),
-        });
-        if (!res.ok) throw new Error("Không thể lưu buổi tập Live.");
-        const data = await res.json();
-        setSavedId(data.id);
-        setLiveCue(`Đã lưu ${recorded.length} rep vào lịch sử Dashboard! Bạn có thể mở xem cùng HLV AI 3D.`);
-      } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : "Không thể lưu buổi tập Live.");
-        setLiveCue("Đã kết thúc buổi tập (chưa lưu được lên máy chủ).");
-      } finally {
-        setSaving(false);
+  const stopRecorderAndGetBlob = useCallback((): Promise<Blob | null> => {
+    return new Promise((resolve) => {
+      const rec = recorderRef.current;
+      if (!rec || rec.state === "inactive") {
+        recorderRef.current = null;
+        if (chunksRef.current.length > 0) {
+          const blob = new Blob(chunksRef.current, { type: chunksRef.current[0].type || "video/webm" });
+          chunksRef.current = [];
+          resolve(blob.size > 0 ? blob : null);
+        } else {
+          resolve(null);
+        }
+        return;
       }
-    } else {
-      setLiveCue("Đã kết thúc gương tập. Bạn có thể xem lại tổng kết buổi tập bên phải.");
-    }
+      rec.onstop = () => {
+        const mime = rec.mimeType || chunksRef.current[0]?.type || "video/webm";
+        const blob = new Blob(chunksRef.current, { type: mime });
+        chunksRef.current = [];
+        recorderRef.current = null;
+        resolve(blob.size > 0 ? blob : null);
+      };
+      try {
+        rec.stop();
+      } catch {
+        recorderRef.current = null;
+        resolve(null);
+      }
+    });
   }, []);
+
+  const stopMirror = useCallback(
+    async (saveToHistory = false) => {
+      cancelAnimationFrame(rafRef.current);
+      const recordedBlob = await stopRecorderAndGetBlob();
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+      setStatus("idle");
+      setLiveKnee(null);
+      setLiveTrunk(null);
+
+      const recorded = [...repsRef.current].reverse(); // chronological order
+      if (!saveToHistory) {
+        setLiveCue("Đã kết thúc gương tập. Bạn có thể xem lại tổng kết buổi tập bên phải.");
+        return;
+      }
+
+      // Full video analysis path (identical to Studio Video Analysis!)
+      if (recordVideoRef.current && recordedBlob && recordedBlob.size > 1024) {
+        setSaving(true);
+        setErrorMsg(null);
+        setLiveCue(
+          isEn
+            ? "Uploading recorded clip for full MediaPipe Heavy Studio analysis..."
+            : "Đang gửi video gương tập lên bộ phân tích MediaPipe Heavy...",
+        );
+        try {
+          const isMp4 = recordedBlob.type.includes("mp4");
+          const ext = isMp4 ? "mp4" : "webm";
+          const now = new Date();
+          const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}_${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
+          const fileObj = new File([recordedBlob], `guong_live_${stamp}.${ext}`, {
+            type: isMp4 ? "video/mp4" : "video/webm",
+          });
+          const form = new FormData();
+          form.append("file", fileObj);
+          form.append("exercise_id", "squat");
+          form.append("camera_view", "side_90deg");
+          form.append("count_mode", "standard");
+          form.append("bilateral_supplement", "false");
+
+          const res = await apiFetch("/api/v1/analyses", {
+            method: "POST",
+            body: form,
+          });
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(typeof errData.detail === "string" ? errData.detail : "Không thể gửi video Gương Live để phân tích.");
+          }
+          const created = await res.json();
+          router.push(`/studio?id=${created.id}`);
+          return;
+        } catch (err) {
+          setErrorMsg(err instanceof Error ? err.message : "Lỗi gửi video phân tích.");
+          setSaving(false);
+          return;
+        }
+      }
+
+      // Angles-only privacy fallback when recording is turned off
+      if (recorded.length > 0) {
+        setSaving(true);
+        setLiveCue("Đang lưu kết quả buổi tập vào Nhật ký...");
+        try {
+          const dur = startedAtRef.current ? (Date.now() - startedAtRef.current) / 1000 : recorded.length * 3;
+          const res = await apiFetch("/api/v1/analyses/live-session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              duration_s: Math.round(dur * 10) / 10,
+              reps: recorded.map((r) => ({
+                min_knee_angle: r.minKnee,
+                trunk_lean_at_bottom: r.maxTrunk,
+              })),
+            }),
+          });
+          if (!res.ok) throw new Error("Không thể lưu buổi tập Live.");
+          const data = await res.json();
+          setSavedId(data.id);
+          setLiveCue(`Đã lưu ${recorded.length} rep vào Lịch sử luyện tập! Bạn có thể mở xem cùng HLV AI 3D.`);
+        } catch (err) {
+          setErrorMsg(err instanceof Error ? err.message : "Không thể lưu buổi tập Live.");
+          setLiveCue("Đã kết thúc buổi tập (chưa lưu được lên máy chủ).");
+        } finally {
+          setSaving(false);
+        }
+      } else {
+        setLiveCue("Đã kết thúc gương tập. Bạn có thể xem lại tổng kết buổi tập bên phải.");
+      }
+    },
+    [isEn, router, stopRecorderAndGetBlob],
+  );
 
   useEffect(() => {
     return () => {
@@ -192,6 +284,23 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
       if (!video) throw new Error("Không tìm thấy khung video.");
       video.srcObject = stream;
       await video.play();
+
+      // Start local MediaRecorder so finishing sends full video to MediaPipe Heavy Studio
+      chunksRef.current = [];
+      if (recordVideoRef.current && typeof MediaRecorder !== "undefined") {
+        const candidates = ["video/mp4;codecs=avc1", "video/webm;codecs=vp8", "video/webm"];
+        const chosen = candidates.find((m) => MediaRecorder.isTypeSupported(m));
+        try {
+          const rec = chosen ? new MediaRecorder(stream, { mimeType: chosen }) : new MediaRecorder(stream);
+          rec.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+          };
+          rec.start(500);
+          recorderRef.current = rec;
+        } catch {
+          recorderRef.current = null;
+        }
+      }
 
       if (!landmarkerRef.current) {
         const vision = await import("@mediapipe/tasks-vision");
@@ -331,6 +440,24 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
           </p>
         </div>
         <div className="v2-head-actions">
+          <button
+            type="button"
+            className="app-btn-ghost live-voice-btn"
+            disabled={status === "running"}
+            onClick={() => setRecordVideo((v) => !v)}
+            title={
+              isEn
+                ? "Record locally to run full MediaPipe Heavy Studio analysis when finished"
+                : "Ghi hình cục bộ để phân tích đầy đủ 33 khớp, ảnh đáy & HLV AI sau khi tập"
+            }
+          >
+            <span>
+              {isEn
+                ? `Full Video Analysis: ${recordVideo ? "ON" : "OFF"}`
+                : `Ghi hình phân tích sâu: ${recordVideo ? "BẬT" : "TẮT"}`}
+            </span>
+          </button>
+
           <button type="button" className="app-btn-ghost live-voice-btn" onClick={() => setVoiceOn((v) => !v)}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
@@ -353,11 +480,20 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
           )}
 
           {status === "running" ? (
-            <button type="button" className="app-btn-primary" disabled={saving} onClick={() => stopMirror(reps.length > 0)}>
+            <button
+              type="button"
+              className="app-btn-primary"
+              disabled={saving}
+              onClick={() => stopMirror(recordVideo || reps.length > 0)}
+            >
               {saving
                 ? isEn
-                  ? "Saving..."
-                  : "Đang lưu..."
+                  ? "Analyzing..."
+                  : "Đang gửi phân tích..."
+                : recordVideo
+                ? isEn
+                  ? `■ Finish & Analyze (${reps.length} reps)`
+                  : `■ Kết thúc & Phân tích (${reps.length} rep)`
                 : reps.length > 0
                 ? isEn
                   ? `■ Finish & Save (${reps.length})`
