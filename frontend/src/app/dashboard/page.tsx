@@ -933,7 +933,7 @@ function DashboardContent({
         )}
       </header>
 
-      <OnboardingGuideModal userName={user.full_name} open={showOnboarding} onClose={closeOnboarding} />
+      <OnboardingGuideModal userName={user.full_name} open={showOnboarding} lang={lang} onClose={closeOnboarding} />
 
       {error && <div className="app-alert-error">{error}</div>}
 
