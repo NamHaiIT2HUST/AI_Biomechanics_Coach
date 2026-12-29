@@ -3671,3 +3671,158 @@ html,body{max-width:100%;overflow-x:clip}
   .studio-submit-footer{flex-direction:column;align-items:stretch}
   .studio-submit-btn{width:100%}
 }
+
+
+/* ── Pro Biomechanics Processing Telemetry Stage (/studio) ── */
+.proc-v2-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  flex-wrap:wrap;
+}
+.proc-v2-title-group{display:flex;align-items:center;gap:12px;min-width:0}
+.proc-v2-copy{min-width:0;display:grid;gap:2px}
+.proc-v2-copy strong{font:800 16px Manrope,sans-serif;color:var(--app-ink)}
+.proc-v2-copy span{
+  font-size:12.5px;
+  color:var(--app-muted);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums;
+}
+.proc-v2-pct-box{
+  display:flex;
+  align-items:baseline;
+  gap:6px;
+  padding:6px 12px;
+  border-radius:10px;
+  background:rgba(216,243,112,.1);
+  border:1px solid rgba(216,243,112,.28);
+  font-variant-numeric:tabular-nums;
+}
+.proc-v2-pct-box strong{font:800 22px Manrope,sans-serif;color:var(--app-accent);line-height:1}
+.proc-v2-pct-box small{font-size:10.5px;font-weight:700;color:var(--app-muted)}
+.app-shell-v2.app-light .proc-v2-pct-box{background:#e4f3e7;border-color:#bddbc3}
+.app-shell-v2.app-light .proc-v2-pct-box strong{color:#154c34}
+
+.proc-v2-bar{
+  height:8px;
+  border-radius:99px;
+  background:rgba(255,255,255,.07);
+  overflow:hidden;
+}
+.app-shell-v2.app-light .proc-v2-bar{background:#dce9df}
+.proc-v2-bar-fill{
+  height:100%;
+  border-radius:99px;
+  background:linear-gradient(90deg, #34d399 0%, #d8f370 100%);
+  box-shadow:0 0 14px rgba(216,243,112,.45);
+  transition:width .55s cubic-bezier(.22,1,.36,1);
+}
+
+.stage-step-ico{
+  width:20px;
+  height:20px;
+  border-radius:6px;
+  background:rgba(255,255,255,.06);
+  display:grid;
+  place-items:center;
+  font:800 10.5px Manrope,sans-serif;
+  flex:none;
+}
+.stage-item.active .stage-step-ico{background:var(--app-accent);color:var(--app-accent-ink)}
+.stage-item.done .stage-step-ico{background:rgba(52,211,153,.2);color:#6ee7b7}
+.app-shell-v2.app-light .stage-item.done .stage-step-ico{background:#d7f0e0;color:#145c38}
+
+.proc-v2-stage{
+  display:grid;
+  grid-template-columns:240px minmax(0,1fr);
+  gap:16px;
+  padding:14px;
+  border-radius:14px;
+  background:var(--app-surface-2);
+  border:1px solid var(--app-border);
+  align-items:center;
+}
+.proc-v2-scanbox{
+  position:relative;
+  width:100%;
+  aspect-ratio:16 / 10;
+  border-radius:10px;
+  overflow:hidden;
+  background:#06120e;
+  border:1px solid rgba(216,243,112,.22);
+  display:grid;
+  place-items:center;
+}
+.proc-v2-scanbox video{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  opacity:.72;
+  filter:saturate(.85) contrast(1.05);
+}
+.proc-v2-scan-fallback{color:var(--app-accent);opacity:.8}
+
+@keyframes cvLaserSweep{
+  0%{top:4%;opacity:.2}
+  50%{top:92%;opacity:1}
+  100%{top:4%;opacity:.2}
+}
+.proc-v2-scanline{
+  position:absolute;
+  left:0;
+  right:0;
+  height:2px;
+  background:linear-gradient(90deg, transparent, #d8f370 30%, #34d399 70%, transparent);
+  box-shadow:0 0 12px 2px rgba(216,243,112,.6);
+  animation:cvLaserSweep 2.4s ease-in-out infinite;
+  pointer-events:none;
+}
+.proc-v2-corner{
+  position:absolute;
+  width:12px;
+  height:12px;
+  border-color:rgba(216,243,112,.75);
+  border-style:solid;
+  pointer-events:none;
+}
+.proc-v2-corner.tl{top:7px;left:7px;border-width:2px 0 0 2px;border-radius:2px 0 0 0}
+.proc-v2-corner.tr{top:7px;right:7px;border-width:2px 2px 0 0;border-radius:0 2px 0 0}
+.proc-v2-corner.bl{bottom:7px;left:7px;border-width:0 0 2px 2px;border-radius:0 0 0 2px}
+.proc-v2-corner.br{bottom:7px;right:7px;border-width:0 2px 2px 0;border-radius:0 0 2px 0}
+.proc-v2-scan-tag{
+  position:absolute;
+  bottom:7px;
+  left:50%;
+  transform:translateX(-50%);
+  font:800 9px Manrope,sans-serif;
+  letter-spacing:.12em;
+  padding:2px 7px;
+  border-radius:99px;
+  background:rgba(6,18,14,.84);
+  border:1px solid rgba(216,243,112,.32);
+  color:#d8f370;
+}
+
+.proc-v2-telemetry{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+}
+.proc-tel-row{
+  padding:10px 12px;
+  border-radius:10px;
+  background:var(--app-surface);
+  border:1px solid var(--app-border);
+  display:grid;
+  gap:3px;
+}
+.proc-tel-row span{font-size:10.5px;font-weight:700;color:var(--app-muted)}
+.proc-tel-row strong{font:700 12.5px Manrope,sans-serif;color:var(--app-ink);line-height:1.35}
+
+@media(max-width:720px){
+  .proc-v2-stage,.proc-v2-telemetry{grid-template-columns:1fr}
+}
