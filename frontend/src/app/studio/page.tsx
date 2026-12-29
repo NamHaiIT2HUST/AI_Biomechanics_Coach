@@ -734,11 +734,11 @@ function StudioInner() {
                             <i />
                             {submitting
                               ? lang === "en"
-                                ? "Uploading to analyzer..."
-                                : "Đang tải lên máy chủ phân tích..."
+                                ? "Uploading..."
+                                : "Đang tải lên..."
                               : lang === "en"
-                              ? "Video ready for analysis"
-                              : "Đã tải vào · Sẵn sàng phân tích"}
+                              ? "Ready"
+                              : "Sẵn sàng"}
                           </span>
 
                           <div className="studio-sel-actions">
@@ -748,7 +748,13 @@ function StudioInner() {
                               disabled={busy}
                               onClick={() => fileRef.current?.click()}
                             >
-                              {lang === "en" ? "Replace" : "Đổi video"}
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <polyline points="17 1 21 5 17 9" />
+                                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                                <polyline points="7 23 3 19 7 15" />
+                                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                              </svg>
+                              <span>{lang === "en" ? "Change" : "Đổi video"}</span>
                             </button>
                             <button
                               type="button"
@@ -774,7 +780,7 @@ function StudioInner() {
                         <div className="studio-sel-meta">
                           <span>{mb(file.size)}</span>
                           <i>·</i>
-                          <span>{lang === "en" ? "Local file attached" : "Tệp cục bộ hợp lệ"}</span>
+                          <span>{file.name.toLowerCase().endsWith(".mov") ? "Video MOV" : "Video MP4"}</span>
                           <b className="studio-sel-pct">{submitting ? "..." : "100%"}</b>
                         </div>
 
