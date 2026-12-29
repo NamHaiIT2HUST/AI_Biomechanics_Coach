@@ -3826,3 +3826,56 @@ html,body{max-width:100%;overflow-x:clip}
 @media(max-width:720px){
   .proc-v2-stage,.proc-v2-telemetry{grid-template-columns:1fr}
 }
+
+
+/* ── Unified Compact Studio Results Header (Zero Duplicate Banners) ── */
+.studio-layout-compact{gap:12px}
+.studio-strip-v2{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  flex-wrap:wrap;
+  padding:11px 16px;
+  border-radius:14px;
+  background:var(--app-surface);
+  border:1px solid var(--app-border);
+  backdrop-filter:blur(14px) saturate(135%);
+  -webkit-backdrop-filter:blur(14px) saturate(135%);
+}
+.studio-head-left{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-width:0;
+  flex:1;
+}
+.studio-mini-score{flex:none}
+.studio-mini-score .score-ring-wrap{gap:0}
+.studio-mini-score .score-ring-meta{display:none}
+.studio-file-top{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.studio-warn-chip{
+  appearance:none;
+  border:1px solid rgba(251,191,36,.32);
+  background:rgba(251,191,36,.1);
+  color:#fcd34d;
+  font:700 10.5px Manrope,sans-serif;
+  padding:2px 8px;
+  border-radius:99px;
+  cursor:pointer;
+  transition:background .15s,border-color .15s;
+}
+.studio-warn-chip:hover,.studio-warn-chip.open{
+  background:rgba(251,191,36,.2);
+  border-color:rgba(251,191,36,.55);
+}
+.app-shell-v2.app-light .studio-warn-chip{
+  background:#fef7e6;
+  border-color:#efd18b;
+  color:#9a5b13;
+}
