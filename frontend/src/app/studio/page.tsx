@@ -77,6 +77,7 @@ type Result = {
   coverage: {
     status: "complete" | "partial";
     missing_frames: number;
+    analyzed_frames?: number;
     low_visibility_frames?: number;
     out_of_frame_frames?: number;
     short_motion_candidates?: { bottom_frame: number; bottom_time_s: number; duration_s: number }[];
@@ -173,6 +174,9 @@ function formatWarningVi(raw: string): string {
   }
   if (clean.startsWith("Experimental bilateral supplement")) {
     return "Đã bật bổ sung rep hai bên (thử nghiệm); hãy đối chiếu lại các rep bổ sung trên video.";
+  }
+  if (clean.startsWith("Lower-body landmarks were outside")) {
+    return "Phần thân dưới (hông – gối – cổ chân) nằm ngoài khung hình ở đa số thời lượng video; hãy đặt máy xa 2–3m để thấy trọn toàn thân.";
   }
   if (clean.startsWith("Video FPS is below")) {
     return "FPS của video thấp hơn mức khuyến nghị (30 FPS); nên quay ở 30–60 FPS để bắt điểm đáy chính xác hơn.";
@@ -1048,15 +1052,25 @@ function StudioInner() {
                   </div>
                   <div>
                     <span>{lang === "en" ? "COVERAGE" : "ĐỘ PHỦ"}</span>
-                    <b className={result?.coverage.status === "complete" ? "kpi-ok" : "kpi-warn"}>
-                      {result?.coverage.status === "complete"
-                        ? lang === "en"
-                          ? "Full"
-                          : "Đầy đủ"
-                        : lang === "en"
-                        ? "Partial"
-                        : "Một phần"}
-                    </b>
+                    {(() => {
+                      const oofHigh =
+                        (result?.coverage.analyzed_frames ?? 0) > 0 &&
+                        (result?.coverage.out_of_frame_frames ?? 0) / (result?.coverage.analyzed_frames ?? 1) >= 0.5;
+                      if (oofHigh) {
+                        return <b className="kpi-warn">{lang === "en" ? "Off-frame" : "Khuất thân"}</b>;
+                      }
+                      return (
+                        <b className={result?.coverage.status === "complete" ? "kpi-ok" : "kpi-warn"}>
+                          {result?.coverage.status === "complete"
+                            ? lang === "en"
+                              ? "Full"
+                              : "Đầy đủ"
+                            : lang === "en"
+                            ? "Partial"
+                            : "Một phần"}
+                        </b>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -1183,35 +1197,89 @@ function StudioInner() {
                       );
                     })()}
 
+                  {result && result.reps.length === 0 && (
+                    <div className="studio-zero-reps-box">
+                      <strong>
+                        {(result.coverage.analyzed_frames ?? 0) > 0 &&
+                        (result.coverage.out_of_frame_frames ?? 0) / (result.coverage.analyzed_frames ?? 1) >= 0.5
+                          ? lang === "en"
+                            ? "Full body not visible in camera frame (0 valid Squat reps)"
+                            : "Chưa thấy đủ toàn thân trong khung hình (0 rep Squat hợp lệ)"
+                          : lang === "en"
+                          ? "No complete Squat repetitions detected"
+                          : "Chưa phát hiện rep Squat hoàn chỉnh nào"}
+                      </strong>
+                      <p>
+                        {(result.coverage.analyzed_frames ?? 0) > 0 &&
+                        (result.coverage.out_of_frame_frames ?? 0) / (result.coverage.analyzed_frames ?? 1) >= 0.5
+                          ? lang === "en"
+                            ? "Hips, knees, or ankles were outside the video frame, so the system blocked phantom rep counting. Step back 2–3m showing head to ankle side-on (90°)."
+                            : "Khớp hông, gối hoặc cổ chân bị khuất ngoài khung hình nên hệ thống tự động chặn đếm rep ảo. Hãy đặt camera cách 2–3m, quay ngang hông 90° thấy trọn từ đầu tới bàn chân."
+                          : lang === "en"
+                          ? "Make sure your full body (shoulder to ankle) is clearly visible and complete a full standing → squat → standing cycle."
+                          : "Hãy đảm bảo khung hình thấy rõ toàn thân (vai tới cổ chân) và thực hiện trọn chu kỳ đứng thẳng → hạ hông → đứng lên."}
+                      </p>
+                      <button
+                        type="button"
+                        className="app-btn-primary"
+                        style={{ width: "fit-content", padding: "8px 16px", fontSize: "13px" }}
+                        onClick={() => {
+                          setViewMode("upload");
+                          router.push("/studio");
+                        }}
+                      >
+                        {lang === "en" ? "+ Analyze another video" : "+ Chọn video khác"}
+                      </button>
+                    </div>
+                  )}
+
                   {uiMode === "beginner" && activeRep && (
                     <div className="beginner-gauges">
-                      <AngleGauge
-                        label={`Độ sâu gối (Rep ${activeRep.rep_id})`}
-                        value={activeRep.min_knee_angle}
-                        threshold={100}
-                        maxScale={150}
-                        goodText="Đủ sâu"
-                        warnText="Hơi nông"
-                      />
-                      <AngleGauge
-                        label={`Độ ngả thân (Rep ${activeRep.rep_id})`}
-                        value={activeRep.trunk_lean_at_bottom}
-                        threshold={45}
-                        maxScale={80}
-                        goodText="Thân ổn định"
-                        warnText="Hơi đổ người"
-                      />
-                      {activeRep.advanced_metrics?.shin_angle_at_bottom_deg != null && (
-                        <AngleGauge
-                          label={`Độ đẩy gối / Ống chân (Rep ${activeRep.rep_id})`}
-                          value={activeRep.advanced_metrics.shin_angle_at_bottom_deg}
-                          threshold={35.5}
-                          maxScale={60}
-                          goodText="Trục gối ổn định"
-                          warnText="Đẩy gối mạnh"
-                        />
+                      {activeRep.assessment.length > 0 &&
+                      activeRep.assessment.every((a) => a.status === "insufficient_data") ? (
+                        <div className="studio-unverified-rep-note">
+                          <strong>
+                            {lang === "en"
+                              ? `Rep ${activeRep.rep_id}: Pose partially occluded — threshold scoring skipped`
+                              : `Rep ${activeRep.rep_id}: Khớp bị khuất hoặc sát mép khung hình — không chấm ngưỡng`}
+                          </strong>
+                          <span>
+                            {lang === "en"
+                              ? "Lower-body landmarks had low visibility in this rep, so angles are not compared against side-view thresholds."
+                              : "Độ rõ khớp thân dưới ở rep này chưa đủ chuẩn nên hệ thống không kết luận Đạt/Lỗi để tránh đánh giá sai."}
+                          </span>
+                        </div>
+                      ) : (
+                        <>
+                          <AngleGauge
+                            label={`Độ sâu gối (Rep ${activeRep.rep_id})`}
+                            value={activeRep.min_knee_angle}
+                            threshold={100}
+                            maxScale={150}
+                            goodText="Đủ sâu"
+                            warnText="Hơi nông"
+                          />
+                          <AngleGauge
+                            label={`Độ ngả thân (Rep ${activeRep.rep_id})`}
+                            value={activeRep.trunk_lean_at_bottom}
+                            threshold={45}
+                            maxScale={80}
+                            goodText="Thân ổn định"
+                            warnText="Hơi đổ người"
+                          />
+                          {activeRep.advanced_metrics?.shin_angle_at_bottom_deg != null && (
+                            <AngleGauge
+                              label={`Độ đẩy gối / Ống chân (Rep ${activeRep.rep_id})`}
+                              value={activeRep.advanced_metrics.shin_angle_at_bottom_deg}
+                              threshold={35.5}
+                              maxScale={60}
+                              goodText="Trục gối ổn định"
+                              warnText="Đẩy gối mạnh"
+                            />
+                          )}
+                        </>
                       )}
-                      {result && (
+                      {result && result.reps.length > 1 && (
                         <RepCompareCard
                           reps={result.reps}
                           activeRep={activeRep}

@@ -13,6 +13,13 @@ type LiveRepRecord = {
   goodDepth: boolean;
 };
 
+type NormPoint = {
+  x: number;
+  y: number;
+  visibility?: number;
+  presence?: number;
+};
+
 const WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -33,9 +40,45 @@ function trunkLeanDeg(shoulder: { x: number; y: number }, hip: { x: number; y: n
   const dy = shoulder.y - hip.y;
   const mag = Math.hypot(dx, dy);
   if (mag < 1e-6) return 0;
-  // Vertical upward vector is (0, -1)
   const cos = Math.max(-1, Math.min(1, -dy / mag));
   return (Math.acos(cos) * 180) / Math.PI;
+}
+
+/**
+ * Strict 4-layer anatomical full-body gate:
+ * Blocks sitting-at-desk / head-and-shoulders-only webcam poses where MediaPipe
+ * extrapolates off-screen hips, knees, and ankles.
+ */
+function isFullBodyInFrame(pts: NormPoint[]): boolean {
+  if (pts.length !== 4) return false;
+  const [shoulder, hip, knee, ankle] = pts;
+
+  // 1. Confidence & presence gate on every required joint
+  for (const p of pts) {
+    if ((p.visibility ?? 0) < 0.65) return false;
+    if (p.presence !== undefined && p.presence < 0.6) return false;
+  }
+
+  // 2. Strict safe inside-frame margin (rejects bottom-edge clamped off-screen legs)
+  for (const p of pts) {
+    if (p.x < 0.04 || p.x > 0.96 || p.y < 0.03 || p.y > 0.95) return false;
+  }
+
+  // 3. Anatomical vertical ordering (head/shoulder above hip, ankle clearly below hip & knee)
+  if (hip.y - shoulder.y < 0.09) return false;
+  if (ankle.y - hip.y < 0.15) return false;
+  if (ankle.y - knee.y < 0.06) return false;
+
+  // 4. Full-body vertical span & limb segment proportions
+  const bodySpanY = ankle.y - shoulder.y;
+  if (bodySpanY < 0.38) return false;
+
+  const torsoLen = Math.hypot(hip.x - shoulder.x, hip.y - shoulder.y);
+  const thighLen = Math.hypot(knee.x - hip.x, knee.y - hip.y);
+  const shinLen = Math.hypot(ankle.x - knee.x, ankle.y - knee.y);
+  if (torsoLen < 0.09 || thighLen < 0.07 || shinLen < 0.07) return false;
+
+  return true;
 }
 
 function speakVi(text: string, enabled: boolean) {
@@ -63,13 +106,13 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
   const lastVideoTsRef = useRef(0);
   const lastUiSyncRef = useRef(0);
 
-  // Realtime smoothed, standing-first FSM state kept in ref for 30+ FPS responsiveness
   const fsmRef = useRef({
     stage: "waiting" as "waiting" | "standing" | "down",
     standFrames: 0,
     downFrames: 0,
     upFrames: 0,
     downStartedAt: 0,
+    standingKneeRef: 170,
     lastRepAt: 0,
     smoothKnee: null as number | null,
     smoothTrunk: null as number | null,
@@ -83,11 +126,12 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [voiceOn, setVoiceOn] = useState(true);
   const [recordVideo, setRecordVideo] = useState(true);
+  const [fullBodyOk, setFullBodyOk] = useState(false);
   const voiceRef = useRef(true);
   const recordVideoRef = useRef(true);
   const [liveKnee, setLiveKnee] = useState<number | null>(null);
   const [liveTrunk, setLiveTrunk] = useState<number | null>(null);
-  const [liveCue, setLiveCue] = useState("Đứng ngang hông cách camera 2–3 mét rồi bấm Bắt đầu.");
+  const [liveCue, setLiveCue] = useState("Lùi xa camera 2–3m thấy trọn toàn thân rồi bấm Bắt đầu.");
   const [reps, setReps] = useState<LiveRepRecord[]>([]);
   const [saving, setSaving] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
@@ -108,13 +152,14 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
     return () => clearInterval(timer);
   }, [status]);
 
-  function resetSession() {
+  function resetFsm() {
     fsmRef.current = {
       stage: "waiting",
       standFrames: 0,
       downFrames: 0,
       upFrames: 0,
       downStartedAt: 0,
+      standingKneeRef: 170,
       lastRepAt: 0,
       smoothKnee: null,
       smoothTrunk: null,
@@ -123,6 +168,10 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
       trunkAtBottom: 0,
       repCount: 0,
     };
+  }
+
+  function resetSession() {
+    resetFsm();
     setReps([]);
     setSavedId(null);
     if (status === "running") {
@@ -196,23 +245,30 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
         ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
       }
       setStatus("idle");
+      setFullBodyOk(false);
       setLiveKnee(null);
       setLiveTrunk(null);
 
-      const recorded = [...repsRef.current].reverse(); // chronological order
-      if (!saveToHistory) {
-        setLiveCue("Đã kết thúc gương tập. Bạn có thể xem lại tổng kết buổi tập bên phải.");
+      const recorded = [...repsRef.current].reverse();
+
+      // Never upload or create an empty 0-rep analysis session!
+      if (!saveToHistory || recorded.length === 0) {
+        setLiveCue(
+          isEn
+            ? "Webcam stopped. Step back 2–3m showing full body when you are ready to squat."
+            : "Đã tắt webcam. Khi tập, hãy đứng cách máy 2–3m thấy trọn toàn thân.",
+        );
         return;
       }
 
-      // Full video analysis path (identical to Studio Video Analysis!)
+      // Full video analysis path (only runs when >= 1 verified full-body rep was completed)
       if (recordVideoRef.current && recordedBlob && recordedBlob.size > 4096) {
         setSaving(true);
         setErrorMsg(null);
         setLiveCue(
           isEn
-            ? "Uploading recorded clip for full MediaPipe Heavy Studio analysis..."
-            : "Đang gửi video gương tập lên bộ phân tích MediaPipe Heavy...",
+            ? "Uploading recorded session to MediaPipe Heavy Studio..."
+            : "Đang gửi buổi tập lên bộ phân tích MediaPipe Heavy...",
         );
         try {
           const isMp4 = recordedBlob.type.includes("mp4");
@@ -235,50 +291,40 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
           });
           if (!res.ok) {
             const errData = await res.json().catch(() => ({}));
-            throw new Error(typeof errData.detail === "string" ? errData.detail : "Không thể gửi video Gương Live để phân tích.");
+            throw new Error(typeof errData.detail === "string" ? errData.detail : "Không thể gửi video Gương Live.");
           }
           const created = await res.json();
           router.push(`/studio?id=${created.id}`);
           return;
-        } catch (err) {
-          // If full video upload failed but we have live reps, fall through to save angles-only session
-          if (recorded.length === 0) {
-            setErrorMsg(err instanceof Error ? err.message : "Lỗi gửi video phân tích.");
-            setSaving(false);
-            return;
-          }
+        } catch {
+          // Gracefully fall back to saving the verified live rep angles below
         }
       }
 
-      // Angles-only privacy fallback when recording is turned off or unavailable
-      if (recorded.length > 0) {
-        setSaving(true);
-        setLiveCue("Đang lưu kết quả buổi tập vào Nhật ký...");
-        try {
-          const dur = startedAtRef.current ? (Date.now() - startedAtRef.current) / 1000 : recorded.length * 3;
-          const res = await apiFetch("/api/v1/analyses/live-session", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              duration_s: Math.round(dur * 10) / 10,
-              reps: recorded.map((r) => ({
-                min_knee_angle: r.minKnee,
-                trunk_lean_at_bottom: r.maxTrunk,
-              })),
-            }),
-          });
-          if (!res.ok) throw new Error("Không thể lưu buổi tập Live.");
-          const data = await res.json();
-          setSavedId(data.id);
-          setLiveCue(`Đã lưu ${recorded.length} rep vào Lịch sử luyện tập! Bạn có thể mở xem cùng HLV AI 3D.`);
-        } catch (err) {
-          setErrorMsg(err instanceof Error ? err.message : "Không thể lưu buổi tập Live.");
-          setLiveCue("Đã kết thúc buổi tập (chưa lưu được lên máy chủ).");
-        } finally {
-          setSaving(false);
-        }
-      } else {
-        setLiveCue("Đã kết thúc gương tập. Bạn có thể xem lại tổng kết buổi tập bên phải.");
+      // Angles-only privacy save
+      setSaving(true);
+      setLiveCue("Đang lưu kết quả buổi tập vào Nhật ký...");
+      try {
+        const dur = startedAtRef.current ? (Date.now() - startedAtRef.current) / 1000 : recorded.length * 3;
+        const res = await apiFetch("/api/v1/analyses/live-session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            duration_s: Math.round(dur * 10) / 10,
+            reps: recorded.map((r) => ({
+              min_knee_angle: r.minKnee,
+              trunk_lean_at_bottom: r.maxTrunk,
+            })),
+          }),
+        });
+        if (!res.ok) throw new Error("Không thể lưu buổi tập Live.");
+        const data = await res.json();
+        setSavedId(data.id);
+        setLiveCue(`Đã lưu ${recorded.length} rep vào Nhật ký! Bạn có thể mở xem cùng HLV AI 3D.`);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Không thể lưu buổi tập Live.");
+      } finally {
+        setSaving(false);
       }
     },
     [isEn, router, stopRecorderAndGetBlob],
@@ -297,22 +343,10 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
   async function startMirror() {
     setErrorMsg(null);
     setSavedId(null);
+    setFullBodyOk(false);
     setStatus("loading");
-    setLiveCue("Đang khởi tạo MediaPipe Pose WebAssembly và mở webcam...");
-    fsmRef.current = {
-      stage: "waiting",
-      standFrames: 0,
-      downFrames: 0,
-      upFrames: 0,
-      downStartedAt: 0,
-      lastRepAt: 0,
-      smoothKnee: null,
-      smoothTrunk: null,
-      lastPoseAt: 0,
-      minKnee: 180,
-      trunkAtBottom: 0,
-      repCount: 0,
-    };
+    setLiveCue("Đang mở webcam & tải MediaPipe Pose...");
+    resetFsm();
     startedAtRef.current = Date.now();
     setReps([]);
 
@@ -331,7 +365,6 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
       video.srcObject = stream;
       await video.play();
 
-      // Start local MediaRecorder (prefer VP8/WebM for reliable OpenCV decoding on backend)
       chunksRef.current = [];
       if (recordVideoRef.current && typeof MediaRecorder !== "undefined") {
         const candidates = ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm", "video/mp4"];
@@ -356,27 +389,25 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
             baseOptions: { modelAssetPath: MODEL_URL, delegate: "GPU" },
             runningMode: "VIDEO",
             numPoses: 1,
-            minPoseDetectionConfidence: 0.5,
-            minPosePresenceConfidence: 0.5,
-            minTrackingConfidence: 0.5,
+            minPoseDetectionConfidence: 0.6,
+            minPosePresenceConfidence: 0.6,
+            minTrackingConfidence: 0.6,
           });
         } catch {
-          // Automatic CPU fallback for laptops with WebGL/GPU delegate issues
           landmarkerRef.current = await vision.PoseLandmarker.createFromOptions(fileset, {
             baseOptions: { modelAssetPath: MODEL_URL, delegate: "CPU" },
             runningMode: "VIDEO",
             numPoses: 1,
-            minPoseDetectionConfidence: 0.5,
-            minPosePresenceConfidence: 0.5,
-            minTrackingConfidence: 0.5,
+            minPoseDetectionConfidence: 0.6,
+            minPosePresenceConfidence: 0.6,
+            minTrackingConfidence: 0.6,
           });
         }
       }
 
       runningRef.current = true;
       setStatus("running");
-      setLiveCue("Đứng thẳng ngang hông (90°) trong khung hình để bắt đầu đếm rep.");
-      speakVi("Sẵn sàng tập Squat", voiceRef.current);
+      setLiveCue("Lùi xa 2–3m, đứng ngang hông (90°) thấy trọn từ vai tới cổ chân để bắt đầu.");
 
       const drawBadge = (ctx: CanvasRenderingContext2D, x: number, y: number, text: string, accent: string) => {
         ctx.font = "700 13px Manrope, system-ui, sans-serif";
@@ -385,7 +416,7 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
         const h = 24;
         const bx = Math.max(8, Math.min(ctx.canvas.width - w - 8, x));
         const by = Math.max(8, Math.min(ctx.canvas.height - h - 8, y));
-        ctx.fillStyle = "rgba(6, 18, 14, 0.82)";
+        ctx.fillStyle = "rgba(6, 18, 14, 0.84)";
         ctx.strokeStyle = accent;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -427,18 +458,18 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
         ctx.clearRect(0, 0, c.width, c.height);
 
         const pose = res?.landmarks?.[0];
-        if (pose && pose.length >= 29) {
-          // Choose clearer side (left: 11,23,25,27 vs right: 12,24,26,28)
-          const leftVis = (pose[11].visibility ?? 0) + (pose[23].visibility ?? 0) + (pose[25].visibility ?? 0) + (pose[27].visibility ?? 0);
-          const rightVis = (pose[12].visibility ?? 0) + (pose[24].visibility ?? 0) + (pose[26].visibility ?? 0) + (pose[28].visibility ?? 0);
-          const idx = rightVis > leftVis ? [12, 24, 26, 28] : [11, 23, 25, 27];
-          const rawPts = idx.map((i) => pose[i]);
-          const minVis = Math.min(...rawPts.map((p) => p.visibility ?? 0));
-          const inFrame = rawPts.every((p) => p.x >= 0.01 && p.x <= 0.99 && p.y >= 0.01 && p.y <= 0.99);
+        let validFullBody = false;
 
-          if (minVis >= 0.45 && inFrame) {
-            // Convert normalized coords to mirrored pixel space so angles are aspect-ratio exact
-            // AND canvas text labels remain readable (not mirrored backwards)!
+        if (pose && pose.length >= 29) {
+          const leftVis =
+            (pose[11].visibility ?? 0) + (pose[23].visibility ?? 0) + (pose[25].visibility ?? 0) + (pose[27].visibility ?? 0);
+          const rightVis =
+            (pose[12].visibility ?? 0) + (pose[24].visibility ?? 0) + (pose[26].visibility ?? 0) + (pose[28].visibility ?? 0);
+          const idx = rightVis > leftVis ? [12, 24, 26, 28] : [11, 23, 25, 27];
+          const rawPts: NormPoint[] = idx.map((i) => pose[i]);
+
+          if (isFullBodyInFrame(rawPts)) {
+            validFullBody = true;
             const pxPts = rawPts.map((p) => ({
               x: (1 - p.x) * c.width,
               y: p.y * c.height,
@@ -449,7 +480,7 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
 
             const fsm = fsmRef.current;
             const alpha = 0.35;
-            if (fsm.smoothKnee === null || nowMs - fsm.lastPoseAt > 600) {
+            if (fsm.smoothKnee === null || nowMs - fsm.lastPoseAt > 500) {
               fsm.smoothKnee = rawKnee;
               fsm.smoothTrunk = rawTrunk;
             } else {
@@ -461,14 +492,13 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
             const knee = fsm.smoothKnee;
             const trunk = fsm.smoothTrunk ?? rawTrunk;
 
-            // Throttle React state updates to ~8 Hz to keep main thread buttery smooth
             if (nowMs - lastUiSyncRef.current >= 120) {
               lastUiSyncRef.current = nowMs;
+              setFullBodyOk(true);
               setLiveKnee(knee);
               setLiveTrunk(trunk);
             }
 
-            // Draw pixel-perfect skeleton chain on mirrored pixel coordinates
             const trunkWarn = trunk > 45;
             const kneeDeep = knee <= 100;
             ctx.lineWidth = 5;
@@ -489,32 +519,37 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
 
             for (const p of pxPts) {
               ctx.beginPath();
-              ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+              ctx.arc(p.x, p.y, 6.5, 0, Math.PI * 2);
               ctx.fillStyle = "#ffffff";
               ctx.fill();
-              ctx.lineWidth = 3;
+              ctx.lineWidth = 2.5;
               ctx.strokeStyle = "#132f25";
               ctx.stroke();
             }
 
-            // Readable live angle pills right next to knee and hip
+            const hipLabelY = Math.abs(pxPts[2].y - pxPts[1].y) < 30 ? pxPts[1].y - 26 : pxPts[1].y - 12;
+            drawBadge(ctx, pxPts[1].x + 14, hipLabelY, `Thân ${Math.round(trunk)}°`, trunkWarn ? "#f59e0b" : "#84cc16");
             drawBadge(ctx, pxPts[2].x + 14, pxPts[2].y - 12, `Gối ${Math.round(knee)}°`, kneeDeep ? "#4ade80" : "#d8f370");
-            drawBadge(ctx, pxPts[1].x + 14, pxPts[1].y - 12, `Thân ${Math.round(trunk)}°`, trunkWarn ? "#f59e0b" : "#84cc16");
 
-            // Standing-first, debounced Squat FSM (prevents MediaPipe Lite jitter false reps)
+            // Strict standing-first Squat FSM with prominence & duration gate
             if (fsm.stage === "waiting") {
-              if (knee >= 155) {
+              if (knee >= 158) {
                 fsm.standFrames += 1;
-                if (fsm.standFrames >= 3) {
+                if (fsm.standFrames >= 4) {
                   fsm.stage = "standing";
                   fsm.standFrames = 0;
-                  setLiveCue("Đã sẵn sàng! Hạ hông chậm xuống để bắt đầu Rep 1.");
+                  fsm.standingKneeRef = knee;
+                  setLiveCue(isEn ? "Full body locked! Squat down slowly." : "Đã nhận diện toàn thân! Bắt đầu hạ hông Squat.");
+                  if (fsm.repCount === 0) speakVi("Đã thấy toàn thân, sẵn sàng tập", voiceRef.current);
                 }
               } else {
                 fsm.standFrames = 0;
               }
             } else if (fsm.stage === "standing") {
-              if (knee < 130) {
+              if (knee >= 158) {
+                fsm.standingKneeRef = Math.max(fsm.standingKneeRef, knee);
+              }
+              if (knee < 128) {
                 fsm.downFrames += 1;
                 if (fsm.downFrames >= 3) {
                   fsm.stage = "down";
@@ -523,7 +558,7 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
                   fsm.downStartedAt = nowMs;
                   fsm.minKnee = knee;
                   fsm.trunkAtBottom = trunk;
-                  setLiveCue(trunkWarn ? "Giữ ngực mở, đừng đổ thân quá nhiều!" : "Tốt lắm, hạ hông chậm có kiểm soát...");
+                  setLiveCue(trunkWarn ? "Giữ ngực mở, hạn chế đổ thân về trước!" : "Hạ hông có kiểm soát...");
                 }
               } else {
                 fsm.downFrames = 0;
@@ -533,14 +568,17 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
                 fsm.minKnee = knee;
                 fsm.trunkAtBottom = trunk;
               }
-              if (knee >= 155) {
+              if (knee >= 156) {
                 fsm.upFrames += 1;
-                if (fsm.upFrames >= 2) {
+                if (fsm.upFrames >= 3) {
                   const repDurMs = nowMs - fsm.downStartedAt;
-                  const cooldownOk = nowMs - fsm.lastRepAt >= 500;
+                  const prominence = fsm.standingKneeRef - fsm.minKnee;
+                  const cooldownOk = nowMs - fsm.lastRepAt >= 600;
                   fsm.stage = "standing";
+                  fsm.standingKneeRef = knee;
                   fsm.upFrames = 0;
-                  if (repDurMs >= 750 && fsm.minKnee <= 140 && cooldownOk) {
+
+                  if (repDurMs >= 850 && fsm.minKnee <= 132 && prominence >= 26 && cooldownOk) {
                     fsm.lastRepAt = nowMs;
                     fsm.repCount += 1;
                     const goodDepth = fsm.minKnee <= 102;
@@ -552,8 +590,8 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
                     };
                     setReps((prev) => [record, ...prev]);
                     const msg = goodDepth
-                      ? `Tốt lắm! Rep #${fsm.repCount} đạt độ sâu chuẩn (${record.minKnee}°).`
-                      : `Rep #${fsm.repCount} hơi nông (${record.minKnee}°), lần sau xuống sâu thêm chút nhé.`;
+                      ? `Rep #${fsm.repCount} đạt chuẩn (Gối ${record.minKnee}°).`
+                      : `Rep #${fsm.repCount} hơi nông (Gối ${record.minKnee}°) — xuống sâu hơn chút nhé.`;
                     setLiveCue(msg);
                     speakVi(goodDepth ? `Tốt lắm, rep số ${fsm.repCount}` : `Rep ${fsm.repCount}, xuống sâu hơn chút`, voiceRef.current);
                   }
@@ -562,16 +600,38 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
                 fsm.upFrames = 0;
               }
             }
-          } else if (nowMs - lastUiSyncRef.current >= 300) {
-            lastUiSyncRef.current = nowMs;
-            setLiveCue("Hãy đứng lùi ra 2–3m để camera thấy rõ trọn vai, hông, gối và cổ chân.");
           }
         }
+
+        // Whenever full body is NOT visible (e.g. sitting close to laptop), lock FSM & clear live numbers!
+        if (!validFullBody) {
+          const fsm = fsmRef.current;
+          fsm.standFrames = 0;
+          fsm.downFrames = 0;
+          fsm.upFrames = 0;
+          fsm.smoothKnee = null;
+          fsm.smoothTrunk = null;
+          if (fsm.stage === "down") {
+            fsm.stage = "waiting";
+          }
+          if (nowMs - lastUiSyncRef.current >= 220) {
+            lastUiSyncRef.current = nowMs;
+            setFullBodyOk(false);
+            setLiveKnee(null);
+            setLiveTrunk(null);
+            setLiveCue(
+              isEn
+                ? "Lower body not in frame — step back 2–3m showing shoulder to ankle (counting paused)."
+                : "Chưa thấy đủ thân dưới (vai → cổ chân) — hãy lùi xa 2–3m (đang khóa đếm rep ảo).",
+            );
+          }
+        }
+
         rafRef.current = requestAnimationFrame(loop);
       };
       rafRef.current = requestAnimationFrame(loop);
     } catch (err) {
-      stopMirror();
+      stopMirror(false);
       setStatus("error");
       setErrorMsg(err instanceof Error ? err.message : "Không thể mở webcam hoặc tải MediaPipe.");
     }
@@ -582,81 +642,85 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
 
   return (
     <div className="v2-page-stack v2-stack-tight">
-      <div className="v2-page-head">
+      {/* Compact, Decluttered Header */}
+      <div className="v2-page-head live-compact-head">
         <div>
-          <h1>{isEn ? "Live Webcam Mirror" : "Gương tập trực tiếp"}</h1>
+          <h1>{isEn ? "Live Squat Mirror" : "Gương tập Live"}</h1>
           <p>
             {isEn
-              ? "Real-time 33-joint Squat counter running 100% locally in your browser."
-              : "Đếm rep và đo góc khớp thời gian thực 100% cục bộ trên trình duyệt — không gửi hình ảnh ra ngoài."}
+              ? "Local WebAssembly full-body tracker — only counts when shoulder to ankle are in frame."
+              : " Xử lý 100% trên trình duyệt — tự động khóa đếm khi chưa thấy đủ toàn thân (vai → cổ chân)."}
           </p>
         </div>
-        <div className="v2-head-actions">
+
+        <div className="live-controls-bar">
           <button
             type="button"
-            className="app-btn-ghost live-voice-btn"
+            className={`live-pill-toggle ${recordVideo ? "on" : ""}`}
             disabled={status === "running"}
             onClick={() => setRecordVideo((v) => !v)}
             title={
               isEn
-                ? "Record locally to run full MediaPipe Heavy Studio analysis when finished"
-                : "Ghi hình cục bộ để phân tích đầy đủ 33 khớp, ảnh đáy & HLV AI sau khi tập"
+                ? "When ON, finishing >=1 rep sends clip to MediaPipe Heavy Studio"
+                : "Khi BẬT và có ít nhất 1 rep hợp lệ, bấm Hoàn tất sẽ phân tích sâu trên Studio"
             }
           >
-            <span>
-              {isEn
-                ? `Full Video Analysis: ${recordVideo ? "ON" : "OFF"}`
-                : `Ghi hình phân tích sâu: ${recordVideo ? "BẬT" : "TẮT"}`}
-            </span>
+            <i />
+            <span>{isEn ? "Studio Analysis" : "Phân tích sâu"}</span>
           </button>
 
-          <button type="button" className="app-btn-ghost live-voice-btn" onClick={() => setVoiceOn((v) => !v)}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <button
+            type="button"
+            className={`live-pill-toggle ${voiceOn ? "on" : ""}`}
+            onClick={() => setVoiceOn((v) => !v)}
+            title={isEn ? "Toggle voice feedback" : "Bật/tắt giọng nhắc"}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-              {voiceOn ? (
-                <>
-                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                </>
-              ) : (
-                <line x1="23" y1="9" x2="17" y2="15" />
-              )}
+              {voiceOn ? <path d="M15.54 8.46a5 5 0 0 1 0 7.07" /> : <line x1="23" y1="9" x2="17" y2="15" />}
             </svg>
-            <span>{isEn ? `Voice: ${voiceOn ? "ON" : "OFF"}` : `Giọng nhắc: ${voiceOn ? "BẬT" : "TẮT"}`}</span>
+            <span>{isEn ? "Voice" : "Giọng nhắc"}</span>
           </button>
 
-          {reps.length > 0 && (
-            <button type="button" className="app-btn-ghost" disabled={saving} onClick={resetSession}>
+          {reps.length > 0 && status === "running" && (
+            <button type="button" className="live-pill-toggle" disabled={saving} onClick={resetSession}>
               {isEn ? "Reset" : "Đặt lại"}
             </button>
           )}
 
           {status === "running" ? (
-            <button
-              type="button"
-              className="app-btn-primary"
-              disabled={saving}
-              onClick={() => stopMirror(recordVideo || reps.length > 0)}
-            >
-              {saving
-                ? isEn
-                  ? "Analyzing..."
-                  : "Đang gửi phân tích..."
-                : recordVideo
-                ? isEn
-                  ? `■ Finish & Analyze (${reps.length} reps)`
-                  : `■ Kết thúc & Phân tích (${reps.length} rep)`
-                : reps.length > 0
-                ? isEn
-                  ? `■ Finish & Save (${reps.length})`
-                  : `■ Kết thúc & Lưu (${reps.length} rep)`
-                : isEn
-                ? "■ Stop Webcam"
-                : "■ Dừng Webcam"}
-            </button>
+            reps.length > 0 ? (
+              <button
+                type="button"
+                className="app-btn-primary"
+                disabled={saving}
+                onClick={() => stopMirror(true)}
+              >
+                {saving
+                  ? isEn
+                    ? "Analyzing..."
+                    : "Đang xử lý..."
+                  : recordVideo
+                  ? isEn
+                    ? `■ Finish & Analyze (${reps.length})`
+                    : `■ Hoàn tất & Phân tích (${reps.length} rep)`
+                  : isEn
+                  ? `■ Save ${reps.length} reps`
+                  : `■ Lưu ${reps.length} rep`}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="app-btn-ghost live-stop-btn"
+                disabled={saving}
+                onClick={() => stopMirror(false)}
+              >
+                {isEn ? "■ Stop Webcam" : "■ Dừng Webcam"}
+              </button>
+            )
           ) : (
             <button type="button" className="app-btn-primary" disabled={status === "loading"} onClick={startMirror}>
-              {status === "loading" ? (isEn ? "Loading AI..." : "Đang tải mô hình...") : isEn ? "▶ Start Webcam" : "▶ Bắt đầu Webcam"}
+              {status === "loading" ? (isEn ? "Loading..." : "Đang tải...") : isEn ? "▶ Start Webcam" : "▶ Bật Webcam"}
             </button>
           )}
         </div>
@@ -665,13 +729,10 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
       {savedId && (
         <div className="v2-card live-saved-banner panel-enter">
           <span>
-            ✓{" "}
-            {isEn
-              ? "Live workout saved to your Workout History (angles & reps only, zero video stored)."
-              : "Đã lưu buổi tập Gương Live vào Lịch sử luyện tập (chỉ lưu góc & rep, không lưu hình ảnh)."}
+            ✓ {isEn ? "Workout saved to History." : "Đã lưu buổi tập vào Lịch sử luyện tập."}
           </span>
           <Link href={`/studio?id=${savedId}`} className="app-btn-primary">
-            {isEn ? "Inspect with 3D AI Coach →" : "Mở xem với HLV AI 3D →"}
+            {isEn ? "Open in Studio →" : "Xem với HLV AI →"}
           </Link>
         </div>
       )}
@@ -689,24 +750,33 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
             <video ref={videoRef} playsInline muted className="live-video-mirror" />
             <canvas ref={canvasRef} className="live-canvas-mirror" />
 
-            {/* Floating Top HUD when running */}
             {status === "running" && (
               <div className="live-hud-top">
                 <span className="live-hud-pill">
                   <i />
-                  {isEn ? "LIVE TRACKING" : "ĐANG ĐO"} · {fmtClock(elapsedSec)}
+                  {fmtClock(elapsedSec)}
                 </span>
+
+                <span className={`live-body-gate-pill ${fullBodyOk ? "ok" : "warn"}`}>
+                  {fullBodyOk
+                    ? isEn
+                      ? "✓ Full body ready"
+                      : "✓ Đã thấy toàn thân"
+                    : isEn
+                    ? "⚠ Step back 2–3m (full body required)"
+                    : "⚠ Chưa thấy thân dưới · Lùi xa 2–3m"}
+                </span>
+
                 <span className="live-hud-reps">
                   <b>{reps.length}</b> rep
                 </span>
               </div>
             )}
 
-            {/* Clean Interactive Idle Overlay */}
             {status !== "running" && (
               <div className="live-guide-overlay live-idle-pro">
                 <div className="live-silhouette-box" aria-hidden="true">
-                  <svg width="54" height="72" viewBox="0 0 64 86" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="48" height="64" viewBox="0 0 64 86" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="34" cy="14" r="7" />
                     <path d="M32 22 25 46l18 7-5 24" />
                     <path d="M28 31 46 33" />
@@ -717,17 +787,16 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
                 <h3>
                   {status === "loading"
                     ? isEn
-                      ? "Initializing MediaPipe WebAssembly..."
-                      : "Đang khởi động MediaPipe trên trình duyệt..."
+                      ? "Starting Webcam & MediaPipe..."
+                      : "Đang khởi động Webcam & MediaPipe..."
                     : isEn
-                    ? "Ready for Live Squat Coaching"
-                    : "Sẵn sàng tập Squat trực tiếp"}
+                    ? "Stand 2–3m away, side-on (90°)"
+                    : "Đặt máy cách 2–3m, đứng ngang hông (90°)"}
                 </h3>
 
                 <div className="live-setup-chips">
-                  <span>1. {isEn ? "Stand 90° side-on" : "Đứng ngang hông 90°"}</span>
-                  <span>2. {isEn ? "2–3m full body" : "Cách máy 2–3m trọn thân"}</span>
-                  <span>3. {isEn ? "Good lighting" : "Đủ sáng, không khuất khớp"}</span>
+                  <span>{isEn ? "Full body (head → ankle)" : "Thấy trọn vai → cổ chân"}</span>
+                  <span>{isEn ? "Auto-blocks desk/close-up noise" : "Tự khóa đếm nếu ngồi gần"}</span>
                 </div>
 
                 <button
@@ -738,79 +807,85 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
                 >
                   {status === "loading"
                     ? isEn
-                      ? "Loading model..."
-                      : "Đang tải mô hình..."
+                      ? "Loading..."
+                      : "Đang tải..."
                     : isEn
-                    ? "▶ Turn On Webcam"
-                    : "▶ Bật Webcam & Bắt đầu"}
+                    ? "▶ Start Webcam"
+                    : "▶ Bật Webcam"}
                 </button>
               </div>
             )}
           </div>
 
-          {/* Live Feedback Bar (only shows dynamic cue while running or after saving) */}
           {status === "running" && (
-            <div className="live-cue-banner live-cue-active">
+            <div className={`live-cue-banner live-cue-active ${fullBodyOk ? "" : "paused"}`}>
               <span className="live-cue-dot" aria-hidden="true" />
               <span>{liveCue}</span>
             </div>
           )}
         </div>
 
-        {/* Right: Real-Time Telemetry & Rep Feed */}
+        {/* Right: Clean, Compact Real-Time Telemetry */}
         <aside className="card studio-inspector live-tracker-card">
           <div className="live-tracker-head">
-            <div>
-              <div className="overline">{isEn ? "REAL-TIME TELEMETRY" : "THÔNG SỐ THỜI GIAN THỰC"}</div>
-              <h3>{isEn ? "Session Tracker" : "Theo dõi buổi tập"}</h3>
-            </div>
-            <span className={`live-state-chip ${status === "running" ? "on" : ""}`}>
-              {status === "running" ? (isEn ? "Active" : "Đang đo") : isEn ? "Standby" : "Chờ bật"}
+            <h3>{isEn ? "Live Metrics" : "Chỉ số trực tiếp"}</h3>
+            <span className={`live-state-chip ${status === "running" && fullBodyOk ? "on" : ""}`}>
+              {status !== "running"
+                ? isEn
+                  ? "Standby"
+                  : "Chờ bật"
+                : fullBodyOk
+                ? isEn
+                  ? "Tracking"
+                  : "Đang đo"
+                : isEn
+                ? "Waiting full body"
+                : "Chờ thấy toàn thân"}
             </span>
           </div>
 
           <div className="inspector-metrics">
             <div className="live-kpi-accent">
-              <span>{isEn ? "TOTAL REPS" : "TỔNG REP"}</span>
+              <span>{isEn ? "REPS" : "TỔNG REP"}</span>
               <strong>{reps.length}</strong>
             </div>
             <div>
-              <span>{isEn ? "KNEE ANGLE" : "GÓC GỐI"}</span>
+              <span>{isEn ? "KNEE" : "GÓC GỐI"}</span>
               <strong className={liveKnee != null && liveKnee <= 102 ? "kpi-ok" : ""}>
                 {liveKnee != null ? `${liveKnee.toFixed(0)}°` : "—"}
               </strong>
             </div>
             <div>
-              <span>{isEn ? "TRUNK LEAN" : "NGẢ THÂN"}</span>
+              <span>{isEn ? "TRUNK" : "NGẢ THÂN"}</span>
               <strong className={liveTrunk != null && liveTrunk > 45 ? "kpi-warn" : ""}>
                 {liveTrunk != null ? `${liveTrunk.toFixed(0)}°` : "—"}
               </strong>
             </div>
           </div>
 
-          {/* Depth Target Progress Bar */}
-          <div className="live-depth-meter">
-            <div className="live-depth-top">
-              <span>{isEn ? "Target depth met (≤ 102°)" : "Đạt độ sâu chuẩn (≤ 102°)"}</span>
-              <b>
-                {goodReps}/{reps.length} rep {reps.length > 0 ? `(${goodPct}%)` : ""}
-              </b>
+          {reps.length > 0 && (
+            <div className="live-depth-meter">
+              <div className="live-depth-top">
+                <span>{isEn ? "Depth target (≤ 102°)" : "Đạt độ sâu (≤ 102°)"}</span>
+                <b>
+                  {goodReps}/{reps.length} ({goodPct}%)
+                </b>
+              </div>
+              <div className="live-depth-track">
+                <div className="live-depth-fill" style={{ width: `${goodPct}%` }} />
+              </div>
             </div>
-            <div className="live-depth-track">
-              <div className="live-depth-fill" style={{ width: `${goodPct}%` }} />
-            </div>
-          </div>
+          )}
 
-          {/* Rep List */}
           <div className="live-rep-section">
-            <span className="live-rep-title">{isEn ? "RECORDED REPS" : "NHỊP ĐÃ GHI NHẬN"}</span>
+            <span className="live-rep-title">{isEn ? "COMPLETED REPS" : "DANH SÁCH REP"}</span>
             <div className="live-rep-list">
               {reps.length === 0 ? (
                 <div className="live-empty-box">
                   <p>
                     {isEn
-                      ? "Each completed squat will appear here with knee depth and trunk lean."
-                      : "Mỗi rep Squat hoàn chỉnh sẽ tự động hiện tại đây kèm góc gối và độ ngả thân."}
+                      ? "Stand 2–3m back so your shoulders, hips, knees, and ankles are visible to begin counting."
+                      : "Đứng cách camera 2–3m để thấy rõ vai, hông, gối, cổ chân — mỗi rep hợp lệ sẽ hiện tại đây."}
                   </p>
                 </div>
               ) : (
@@ -821,19 +896,13 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
                       {isEn ? "Knee" : "Gối"} <b>{r.minKnee}°</b> · {isEn ? "Trunk" : "Thân"} <b>{r.maxTrunk}°</b>
                     </span>
                     <span className={`v2-pill ${r.goodDepth ? "ok" : "warn"}`}>
-                      {r.goodDepth ? (isEn ? "Good depth" : "Đủ sâu") : isEn ? "Shallow" : "Hơi nông"}
+                      {r.goodDepth ? (isEn ? "Good" : "Đủ sâu") : isEn ? "Shallow" : "Hơi nông"}
                     </span>
                   </div>
                 ))
               )}
             </div>
           </div>
-
-          <p className="live-foot-note">
-            {isEn
-              ? "MediaPipe Lite · 100% local in browser · Click Finish & Save to log into your Workout History."
-              : "MediaPipe Lite · 100% cục bộ · Bấm Kết thúc & Lưu để ghi vào Nhật ký luyện tập."}
-          </p>
         </aside>
       </section>
     </div>

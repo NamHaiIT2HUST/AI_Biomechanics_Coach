@@ -4654,3 +4654,107 @@ html,body{max-width:100%;overflow-x:clip}
   background: rgba(250, 204, 21, 0.22);
   transform: translateY(-1px);
 }
+
+
+/* Fix .rep-seg.unscored (avoids global .muted margin collapse) */
+.rep-seg.unscored {
+  background: rgba(148, 163, 184, 0.35);
+  border: 1px dashed rgba(203, 213, 225, 0.45);
+  color: #e2e8f0;
+  margin: 0;
+}
+.rep-bottom-diamond.unscored {
+  background: #64748b;
+}
+
+/* Studio zero-rep & unverified rep cards */
+.studio-zero-reps-box,
+.studio-unverified-rep-note {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  background: rgba(251, 191, 36, 0.06);
+  display: grid;
+  gap: 6px;
+}
+.studio-zero-reps-box strong,
+.studio-unverified-rep-note strong {
+  font-size: 13.5px;
+  color: #fde68a;
+}
+.studio-zero-reps-box p,
+.studio-unverified-rep-note span {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--app-muted);
+  line-height: 1.5;
+}
+.app-shell-v2.app-light .studio-zero-reps-box strong,
+.app-shell-v2.app-light .studio-unverified-rep-note strong {
+  color: #92400e;
+}
+
+/* Compact decluttered Live Mirror controls & Full-Body HUD gate */
+.live-controls-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.live-pill-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 99px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-2);
+  color: var(--app-muted);
+  font: 700 12px Manrope, sans-serif;
+  transition: all 0.16s ease;
+}
+.live-pill-toggle i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.5);
+}
+.live-pill-toggle.on {
+  border-color: rgba(216, 243, 112, 0.38);
+  background: rgba(216, 243, 112, 0.1);
+  color: var(--app-ink);
+}
+.live-pill-toggle.on i {
+  background: var(--app-accent);
+  box-shadow: 0 0 6px var(--app-accent);
+}
+.live-stop-btn {
+  border-color: rgba(248, 113, 113, 0.4) !important;
+  color: #fca5a5 !important;
+}
+.live-body-gate-pill {
+  padding: 5px 11px;
+  border-radius: 99px;
+  font: 800 11px Manrope, sans-serif;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.live-body-gate-pill.ok {
+  background: rgba(6, 78, 59, 0.85);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+}
+.live-body-gate-pill.warn {
+  background: rgba(120, 53, 15, 0.85);
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fde68a;
+}
+.live-cue-active.paused {
+  border-color: rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.08);
+}
+.live-cue-active.paused .live-cue-dot {
+  background: #fbbf24;
+}

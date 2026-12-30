@@ -50,7 +50,7 @@ export function RepTimelineBar({ reps, duration, currentTime, activeRepId, onSee
           const bottomPct = Math.max(0, Math.min(100, (rep.bottom_time_s / safeDur) * 100));
           const hasFinding = rep.assessment.some((a) => a.status === "finding");
           const allMissing = rep.assessment.length > 0 && rep.assessment.every((a) => a.status === "insufficient_data");
-          const cls = allMissing ? "muted" : hasFinding ? "warn" : "ok";
+          const cls = allMissing ? "unscored" : hasFinding ? "warn" : "ok";
           const active = activeRepId === rep.rep_id;
 
           return (

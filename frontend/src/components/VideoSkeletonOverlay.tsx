@@ -71,6 +71,9 @@ export function VideoSkeletonOverlay({ videoRef, series, enabled, currentTime }:
       const trunkDeg = series.trunk_deg[idx];
 
       const [sx, sy, hx, hy, kx, ky, ax, ay] = joints;
+      const inBounds = [sx, sy, hx, hy, kx, ky, ax, ay].every((v) => Number.isFinite(v) && v >= -0.02 && v <= 1.02);
+      if (!inBounds) return;
+
       const pts = [
         { x: offsetX + sx * drawW, y: offsetY + sy * drawH, label: "Vai" },
         { x: offsetX + hx * drawW, y: offsetY + hy * drawH, label: "Hông" },
@@ -120,13 +123,19 @@ export function VideoSkeletonOverlay({ videoRef, series, enabled, currentTime }:
         ctx.stroke();
       }
 
-      // Angle callouts
+      // Angle callouts (with vertical anti-collision offset)
       ctx.font = "700 12px 'DM Sans', sans-serif";
-      const drawBadge = (x: number, y: number, text: string, bg: string) => {
+      const calcBy = (y: number) => Math.max(18, Math.min(rect.height - 10, y - 8));
+      let trunkBy = calcBy(pts[1].y);
+      let kneeBy = calcBy(pts[2].y);
+      if (Math.abs(kneeBy - trunkBy) < 22) {
+        trunkBy = Math.max(18, Math.min(trunkBy, kneeBy) - 12);
+        kneeBy = Math.min(rect.height - 10, trunkBy + 24);
+      }
+      const drawBadgeAt = (x: number, by: number, text: string, bg: string) => {
         const padX = 7;
         const tw = ctx.measureText(text).width;
         const bx = Math.max(6, Math.min(rect.width - tw - padX * 2 - 6, x + 10));
-        const by = Math.max(18, Math.min(rect.height - 10, y - 8));
         ctx.fillStyle = bg;
         ctx.beginPath();
         ctx.roundRect(bx, by - 14, tw + padX * 2, 20, 6);
@@ -135,11 +144,11 @@ export function VideoSkeletonOverlay({ videoRef, series, enabled, currentTime }:
         ctx.fillText(text, bx + padX, by);
       };
 
-      if (kneeDeg != null) {
-        drawBadge(pts[2].x, pts[2].y, `Gối ${kneeDeg.toFixed(0)}°`, kneeDeep ? "rgba(22, 101, 52, 0.88)" : "rgba(20, 44, 35, 0.85)");
-      }
       if (trunkDeg != null) {
-        drawBadge(pts[1].x, pts[1].y, `Thân ${trunkDeg.toFixed(0)}°`, trunkWarn ? "rgba(180, 83, 9, 0.9)" : "rgba(20, 44, 35, 0.85)");
+        drawBadgeAt(pts[1].x, trunkBy, `Thân ${trunkDeg.toFixed(0)}°`, trunkWarn ? "rgba(180, 83, 9, 0.9)" : "rgba(20, 44, 35, 0.85)");
+      }
+      if (kneeDeg != null) {
+        drawBadgeAt(pts[2].x, kneeBy, `Gối ${kneeDeg.toFixed(0)}°`, kneeDeep ? "rgba(22, 101, 52, 0.88)" : "rgba(20, 44, 35, 0.85)");
       }
     };
 
