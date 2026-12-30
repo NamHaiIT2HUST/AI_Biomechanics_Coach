@@ -1,4 +1,3 @@
-import numpy as np
 import pytest
 
 from app.core.biomechanics_insights import (

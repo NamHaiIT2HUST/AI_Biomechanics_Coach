@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import sys
 
-import numpy as np
 import pytest
 
 DATA_DIR = Path(__file__).resolve().parents[2] / 'ai' / 'data'

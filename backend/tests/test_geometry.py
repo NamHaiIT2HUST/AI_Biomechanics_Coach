@@ -15,7 +15,6 @@ from app.core.geometry import (
 from app.core.smoothing import (
     smooth_signal_1d,
     moving_average_1d,
-    smooth_landmarks_trajectory,
 )
 
 

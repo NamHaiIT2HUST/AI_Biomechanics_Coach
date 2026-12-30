@@ -1,7 +1,6 @@
 from copy import deepcopy
 from dataclasses import dataclass
 import json
-from pathlib import Path
 import numpy as np
 import pytest
 from app.core.pipeline import analyze_squat_video, load_squat_config
