@@ -198,7 +198,7 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
           form.append("exercise_id", "squat");
           form.append("camera_view", "side_90deg");
           form.append("count_mode", "standard");
-          form.append("bilateral_supplement", "false");
+          form.append("bilateral_supplement", "true");
 
           const res = await apiFetch("/api/v1/analyses", {
             method: "POST",

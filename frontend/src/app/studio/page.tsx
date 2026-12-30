@@ -305,7 +305,7 @@ function StudioInner() {
   const [showGuide, setShowGuide] = useState(false);
   const [cameraView, setCameraView] = useState("side_90deg");
   const [countMode, setCountMode] = useState("standard");
-  const [bilateralSupplement, setBilateralSupplement] = useState(false);
+  const [bilateralSupplement, setBilateralSupplement] = useState(true);
   const [job, setJob] = useState<Job | null>(null);
   const [selectedRep, setSelectedRep] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -952,8 +952,8 @@ function StudioInner() {
                         </div>
                         <small className="studio-param-hint">
                           {lang === "en"
-                            ? "Optional mode (0 FP on REHAB24-6 test) to avoid missed reps when one leg is occluded."
-                            : "Chế độ thử nghiệm giúp giảm sót rep khi một bên chân hơi bị khuất."}
+                            ? "Recommended ON (0 FP on REHAB24-6 test) — recovers missed reps when one leg is foreshortened."
+                            : "Khuyên bật (0 đếm nhầm trên REHAB24-6) — tự động cứu rep khi một bên chân bị khuất góc."}
                         </small>
                       </div>
                     </div>
@@ -1146,6 +1146,42 @@ function StudioInner() {
                       onSelectRep={(id, t) => seekTo(t, id)}
                     />
                   )}
+
+                  {result &&
+                    (() => {
+                      const nearReps = (result.coverage.short_motion_candidates ?? []).filter(
+                        (c) => c.duration_s >= 0.7,
+                      );
+                      if (nearReps.length === 0) return null;
+                      return (
+                        <div className="short-motion-hint">
+                          <div className="short-motion-text">
+                            <strong>
+                              {lang === "en"
+                                ? `Detected ${nearReps.length} rapid movement${nearReps.length > 1 ? "s" : ""} filtered by Standard mode (≥1.0s):`
+                                : `Phát hiện thêm ${nearReps.length} chuyển động nhanh bị lọc bởi chế độ Chuẩn (≥1,0s):`}
+                            </strong>
+                            <span>
+                              {lang === "en"
+                                ? "Click a timestamp to inspect, or re-upload with Fast mode (≥0.8s) if it was a real rep."
+                                : "Bấm mốc thời gian để kiểm tra, hoặc chọn chế độ Nhanh (≥0,8s) nếu đó là rep thật."}
+                            </span>
+                          </div>
+                          <div className="short-motion-chips">
+                            {nearReps.map((c, idx) => (
+                              <button
+                                key={`${c.bottom_frame}-${idx}`}
+                                type="button"
+                                className="short-motion-chip"
+                                onClick={() => seekTo(c.bottom_time_s)}
+                              >
+                                ▶ {c.bottom_time_s.toFixed(1)}s ({c.duration_s.toFixed(2)}s)
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                   {uiMode === "beginner" && activeRep && (
                     <div className="beginner-gauges">
