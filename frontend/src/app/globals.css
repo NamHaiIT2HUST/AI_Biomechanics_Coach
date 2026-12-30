@@ -365,15 +365,16 @@ a{text-decoration:none;color:inherit}
 .coach-input-row .text-input{padding:10px 12px;font-size:13.5px}
 
 /* Live Webcam Mirror */
-.live-stage-box{position:relative;background:#10221b;border-radius:14px;overflow:hidden;min-height:380px;display:flex;align-items:center;justify-content:center}
-.live-video-mirror,.live-canvas-mirror{width:100%;height:auto;max-height:460px;display:block;transform:scaleX(-1)}
-.live-canvas-mirror{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.live-stage-box{position:relative;background:#10221b;border-radius:14px;overflow:hidden;aspect-ratio:16/9;min-height:360px;width:100%;display:flex;align-items:center;justify-content:center}
+.live-video-mirror{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;transform:scaleX(-1)}
+.live-canvas-mirror{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
 .live-guide-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(13,34,27,.62);color:#e8f5ea;text-align:center;padding:20px}
 .live-guide-frame{width:180px;height:260px;border:2px dashed rgba(216,243,112,.7);border-radius:20px}
-.live-cue-banner{background:#eef6eb;border:1px solid #d1e4ce;border-radius:10px;padding:12px 14px;font-size:14px;font-weight:700;color:#194230}
-.live-summary-pill{margin-top:12px;background:#f4f9f2;border:1px solid #dcead9;border-radius:10px;padding:10px 12px;font-size:13.5px;color:#2a4838}
+.live-cue-banner{background:rgba(216,243,112,.09);border:1px solid rgba(216,243,112,.26);border-radius:10px;padding:11px 14px;font-size:13.5px;font-weight:700;color:#e6f5ec}
+.app-shell-v2.app-light .live-cue-banner{background:#eef6eb;border-color:#d1e4ce;color:#194230}
+.live-summary-pill{margin-top:12px;background:var(--app-surface-2);border:1px solid var(--app-border);border-radius:10px;padding:10px 12px;font-size:13.5px;color:var(--app-ink)}
 .live-rep-list{margin-top:12px;display:grid;gap:8px;max-height:260px;overflow-y:auto}
-.live-rep-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid #e1ece0;border-radius:10px;font-size:13px;background:#fff}
+.live-rep-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--app-border);border-radius:10px;font-size:13px;background:var(--app-surface-2);color:var(--app-ink)}
 
 @media(max-width:960px){
   .five-sec-card,.filming-guide-grid{grid-template-columns:1fr}

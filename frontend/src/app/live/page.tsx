@@ -13,7 +13,7 @@ type LiveRepRecord = {
   goodDepth: boolean;
 };
 
-const WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm";
+const WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
 
@@ -59,12 +59,23 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
   const chunksRef = useRef<Blob[]>([]);
   const landmarkerRef = useRef<any>(null);
   const rafRef = useRef<number>(0);
+  const runningRef = useRef(false);
+  const lastVideoTsRef = useRef(0);
+  const lastUiSyncRef = useRef(0);
 
-  // Realtime FSM state kept in ref for 30+ FPS responsiveness
+  // Realtime smoothed, standing-first FSM state kept in ref for 30+ FPS responsiveness
   const fsmRef = useRef({
-    stage: "up" as "up" | "down",
+    stage: "waiting" as "waiting" | "standing" | "down",
+    standFrames: 0,
+    downFrames: 0,
+    upFrames: 0,
+    downStartedAt: 0,
+    lastRepAt: 0,
+    smoothKnee: null as number | null,
+    smoothTrunk: null as number | null,
+    lastPoseAt: 0,
     minKnee: 180,
-    maxTrunk: 0,
+    trunkAtBottom: 0,
     repCount: 0,
   });
 
@@ -98,7 +109,20 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
   }, [status]);
 
   function resetSession() {
-    fsmRef.current = { stage: "up", minKnee: 180, maxTrunk: 0, repCount: 0 };
+    fsmRef.current = {
+      stage: "waiting",
+      standFrames: 0,
+      downFrames: 0,
+      upFrames: 0,
+      downStartedAt: 0,
+      lastRepAt: 0,
+      smoothKnee: null,
+      smoothTrunk: null,
+      lastPoseAt: 0,
+      minKnee: 180,
+      trunkAtBottom: 0,
+      repCount: 0,
+    };
     setReps([]);
     setSavedId(null);
     if (status === "running") {
@@ -157,6 +181,7 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
 
   const stopMirror = useCallback(
     async (saveToHistory = false) => {
+      runningRef.current = false;
       cancelAnimationFrame(rafRef.current);
       const recordedBlob = await stopRecorderAndGetBlob();
       if (streamRef.current) {
@@ -165,6 +190,10 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
       }
       if (videoRef.current) {
         videoRef.current.srcObject = null;
+      }
+      if (canvasRef.current) {
+        const ctx = canvasRef.current.getContext("2d");
+        ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
       }
       setStatus("idle");
       setLiveKnee(null);
@@ -177,7 +206,7 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
       }
 
       // Full video analysis path (identical to Studio Video Analysis!)
-      if (recordVideoRef.current && recordedBlob && recordedBlob.size > 1024) {
+      if (recordVideoRef.current && recordedBlob && recordedBlob.size > 4096) {
         setSaving(true);
         setErrorMsg(null);
         setLiveCue(
@@ -212,13 +241,16 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
           router.push(`/studio?id=${created.id}`);
           return;
         } catch (err) {
-          setErrorMsg(err instanceof Error ? err.message : "Lỗi gửi video phân tích.");
-          setSaving(false);
-          return;
+          // If full video upload failed but we have live reps, fall through to save angles-only session
+          if (recorded.length === 0) {
+            setErrorMsg(err instanceof Error ? err.message : "Lỗi gửi video phân tích.");
+            setSaving(false);
+            return;
+          }
         }
       }
 
-      // Angles-only privacy fallback when recording is turned off
+      // Angles-only privacy fallback when recording is turned off or unavailable
       if (recorded.length > 0) {
         setSaving(true);
         setLiveCue("Đang lưu kết quả buổi tập vào Nhật ký...");
@@ -254,6 +286,7 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
 
   useEffect(() => {
     return () => {
+      runningRef.current = false;
       cancelAnimationFrame(rafRef.current);
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
@@ -266,7 +299,20 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
     setSavedId(null);
     setStatus("loading");
     setLiveCue("Đang khởi tạo MediaPipe Pose WebAssembly và mở webcam...");
-    fsmRef.current = { stage: "up", minKnee: 180, maxTrunk: 0, repCount: 0 };
+    fsmRef.current = {
+      stage: "waiting",
+      standFrames: 0,
+      downFrames: 0,
+      upFrames: 0,
+      downStartedAt: 0,
+      lastRepAt: 0,
+      smoothKnee: null,
+      smoothTrunk: null,
+      lastPoseAt: 0,
+      minKnee: 180,
+      trunkAtBottom: 0,
+      repCount: 0,
+    };
     startedAtRef.current = Date.now();
     setReps([]);
 
@@ -285,10 +331,10 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
       video.srcObject = stream;
       await video.play();
 
-      // Start local MediaRecorder so finishing sends full video to MediaPipe Heavy Studio
+      // Start local MediaRecorder (prefer VP8/WebM for reliable OpenCV decoding on backend)
       chunksRef.current = [];
       if (recordVideoRef.current && typeof MediaRecorder !== "undefined") {
-        const candidates = ["video/mp4;codecs=avc1", "video/webm;codecs=vp8", "video/webm"];
+        const candidates = ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm", "video/mp4"];
         const chosen = candidates.find((m) => MediaRecorder.isTypeSupported(m));
         try {
           const rec = chosen ? new MediaRecorder(stream, { mimeType: chosen }) : new MediaRecorder(stream);
@@ -305,23 +351,57 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
       if (!landmarkerRef.current) {
         const vision = await import("@mediapipe/tasks-vision");
         const fileset = await vision.FilesetResolver.forVisionTasks(WASM_ROOT);
-        landmarkerRef.current = await vision.PoseLandmarker.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: MODEL_URL, delegate: "GPU" },
-          runningMode: "VIDEO",
-          numPoses: 1,
-        });
+        try {
+          landmarkerRef.current = await vision.PoseLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: MODEL_URL, delegate: "GPU" },
+            runningMode: "VIDEO",
+            numPoses: 1,
+            minPoseDetectionConfidence: 0.5,
+            minPosePresenceConfidence: 0.5,
+            minTrackingConfidence: 0.5,
+          });
+        } catch {
+          // Automatic CPU fallback for laptops with WebGL/GPU delegate issues
+          landmarkerRef.current = await vision.PoseLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: MODEL_URL, delegate: "CPU" },
+            runningMode: "VIDEO",
+            numPoses: 1,
+            minPoseDetectionConfidence: 0.5,
+            minPosePresenceConfidence: 0.5,
+            minTrackingConfidence: 0.5,
+          });
+        }
       }
 
+      runningRef.current = true;
       setStatus("running");
-      setLiveCue("Sẵn sàng! Bắt đầu hạ người Squat chậm và giữ ngực mở.");
+      setLiveCue("Đứng thẳng ngang hông (90°) trong khung hình để bắt đầu đếm rep.");
       speakVi("Sẵn sàng tập Squat", voiceRef.current);
 
-      let lastTs = -1;
+      const drawBadge = (ctx: CanvasRenderingContext2D, x: number, y: number, text: string, accent: string) => {
+        ctx.font = "700 13px Manrope, system-ui, sans-serif";
+        const padX = 8;
+        const w = ctx.measureText(text).width + padX * 2;
+        const h = 24;
+        const bx = Math.max(8, Math.min(ctx.canvas.width - w - 8, x));
+        const by = Math.max(8, Math.min(ctx.canvas.height - h - 8, y));
+        ctx.fillStyle = "rgba(6, 18, 14, 0.82)";
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, w, h, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#f2faf5";
+        ctx.fillText(text, bx + padX, by + 16);
+      };
+
       const loop = () => {
+        if (!runningRef.current) return;
         const v = videoRef.current;
         const c = canvasRef.current;
         const lm = landmarkerRef.current;
-        if (!v || !c || !lm || v.readyState < 2) {
+        if (!v || !c || !lm || v.readyState < 2 || v.videoWidth === 0 || v.videoHeight === 0) {
           rafRef.current = requestAnimationFrame(loop);
           return;
         }
@@ -333,86 +413,158 @@ function LiveMirrorContent({ lang }: { lang: AppLang }) {
         if (!ctx) return;
 
         const nowMs = performance.now();
-        if (nowMs > lastTs) {
-          lastTs = nowMs;
-          const res = lm.detectForVideo(v, nowMs);
-          ctx.clearRect(0, 0, c.width, c.height);
+        const ts = Math.max(Math.round(nowMs), lastVideoTsRef.current + 1);
+        lastVideoTsRef.current = ts;
 
-          const pose = res.landmarks?.[0];
-          if (pose && pose.length >= 29) {
-            // Choose clearer side (left: 11,23,25,27 vs right: 12,24,26,28)
-            const leftVis = (pose[23].visibility ?? 0) + (pose[25].visibility ?? 0) + (pose[27].visibility ?? 0);
-            const rightVis = (pose[24].visibility ?? 0) + (pose[26].visibility ?? 0) + (pose[28].visibility ?? 0);
-            const idx = rightVis > leftVis ? [12, 24, 26, 28] : [11, 23, 25, 27];
-            const pts = idx.map((i) => pose[i]);
-            const minVis = Math.min(...pts.map((p) => p.visibility ?? 0));
+        let res: any = null;
+        try {
+          res = lm.detectForVideo(v, ts);
+        } catch {
+          rafRef.current = requestAnimationFrame(loop);
+          return;
+        }
 
-            if (minVis >= 0.45) {
-              const knee = angle2D(pts[1], pts[2], pts[3]);
-              const trunk = trunkLeanDeg(pts[0], pts[1]);
+        ctx.clearRect(0, 0, c.width, c.height);
+
+        const pose = res?.landmarks?.[0];
+        if (pose && pose.length >= 29) {
+          // Choose clearer side (left: 11,23,25,27 vs right: 12,24,26,28)
+          const leftVis = (pose[11].visibility ?? 0) + (pose[23].visibility ?? 0) + (pose[25].visibility ?? 0) + (pose[27].visibility ?? 0);
+          const rightVis = (pose[12].visibility ?? 0) + (pose[24].visibility ?? 0) + (pose[26].visibility ?? 0) + (pose[28].visibility ?? 0);
+          const idx = rightVis > leftVis ? [12, 24, 26, 28] : [11, 23, 25, 27];
+          const rawPts = idx.map((i) => pose[i]);
+          const minVis = Math.min(...rawPts.map((p) => p.visibility ?? 0));
+          const inFrame = rawPts.every((p) => p.x >= 0.01 && p.x <= 0.99 && p.y >= 0.01 && p.y <= 0.99);
+
+          if (minVis >= 0.45 && inFrame) {
+            // Convert normalized coords to mirrored pixel space so angles are aspect-ratio exact
+            // AND canvas text labels remain readable (not mirrored backwards)!
+            const pxPts = rawPts.map((p) => ({
+              x: (1 - p.x) * c.width,
+              y: p.y * c.height,
+            }));
+
+            const rawKnee = angle2D(pxPts[1], pxPts[2], pxPts[3]);
+            const rawTrunk = trunkLeanDeg(pxPts[0], pxPts[1]);
+
+            const fsm = fsmRef.current;
+            const alpha = 0.35;
+            if (fsm.smoothKnee === null || nowMs - fsm.lastPoseAt > 600) {
+              fsm.smoothKnee = rawKnee;
+              fsm.smoothTrunk = rawTrunk;
+            } else {
+              fsm.smoothKnee = alpha * rawKnee + (1 - alpha) * fsm.smoothKnee;
+              fsm.smoothTrunk = alpha * rawTrunk + (1 - alpha) * (fsm.smoothTrunk ?? rawTrunk);
+            }
+            fsm.lastPoseAt = nowMs;
+
+            const knee = fsm.smoothKnee;
+            const trunk = fsm.smoothTrunk ?? rawTrunk;
+
+            // Throttle React state updates to ~8 Hz to keep main thread buttery smooth
+            if (nowMs - lastUiSyncRef.current >= 120) {
+              lastUiSyncRef.current = nowMs;
               setLiveKnee(knee);
               setLiveTrunk(trunk);
-
-              // Draw mirrored skeleton chain
-              const trunkWarn = trunk > 45;
-              const kneeDeep = knee <= 100;
-              ctx.lineWidth = 5;
-              ctx.lineCap = "round";
-
-              ctx.strokeStyle = trunkWarn ? "#f59e0b" : "#84cc16";
-              ctx.beginPath();
-              ctx.moveTo(pts[0].x * c.width, pts[0].y * c.height);
-              ctx.lineTo(pts[1].x * c.width, pts[1].y * c.height);
-              ctx.stroke();
-
-              ctx.strokeStyle = kneeDeep ? "#4ade80" : "#d8f370";
-              ctx.beginPath();
-              ctx.moveTo(pts[1].x * c.width, pts[1].y * c.height);
-              ctx.lineTo(pts[2].x * c.width, pts[2].y * c.height);
-              ctx.lineTo(pts[3].x * c.width, pts[3].y * c.height);
-              ctx.stroke();
-
-              for (const p of pts) {
-                ctx.beginPath();
-                ctx.arc(p.x * c.width, p.y * c.height, 7, 0, Math.PI * 2);
-                ctx.fillStyle = "#ffffff";
-                ctx.fill();
-                ctx.lineWidth = 3;
-                ctx.strokeStyle = "#132f25";
-                ctx.stroke();
-              }
-
-              // Simple responsive FSM
-              const fsm = fsmRef.current;
-              if (fsm.stage === "up" && knee < 125) {
-                fsm.stage = "down";
-                fsm.minKnee = knee;
-                fsm.maxTrunk = trunk;
-                setLiveCue(trunkWarn ? "Giữ ngực mở, đừng đổ người quá nhiều!" : "Tốt lắm, hạ hông xuống chậm...");
-              } else if (fsm.stage === "down") {
-                if (knee < fsm.minKnee) fsm.minKnee = knee;
-                if (trunk > fsm.maxTrunk) fsm.maxTrunk = trunk;
-                if (knee > 152) {
-                  fsm.stage = "up";
-                  fsm.repCount += 1;
-                  const goodDepth = fsm.minKnee <= 102;
-                  const record: LiveRepRecord = {
-                    rep: fsm.repCount,
-                    minKnee: Math.round(fsm.minKnee * 10) / 10,
-                    maxTrunk: Math.round(fsm.maxTrunk * 10) / 10,
-                    goodDepth,
-                  };
-                  setReps((prev) => [record, ...prev]);
-                  const msg = goodDepth
-                    ? `Tốt lắm! Rep số ${fsm.repCount} đạt độ sâu chuẩn.`
-                    : `Rep số ${fsm.repCount} hơi nông, lần sau xuống sâu thêm chút nhé.`;
-                  setLiveCue(msg);
-                  speakVi(goodDepth ? `Tốt lắm, rep số ${fsm.repCount}` : `Rep ${fsm.repCount}, xuống sâu hơn chút`, voiceRef.current);
-                }
-              }
-            } else {
-              setLiveCue("Hãy đứng lùi ra một chút để camera thấy rõ vai, hông, gối và cổ chân.");
             }
+
+            // Draw pixel-perfect skeleton chain on mirrored pixel coordinates
+            const trunkWarn = trunk > 45;
+            const kneeDeep = knee <= 100;
+            ctx.lineWidth = 5;
+            ctx.lineCap = "round";
+
+            ctx.strokeStyle = trunkWarn ? "#f59e0b" : "#84cc16";
+            ctx.beginPath();
+            ctx.moveTo(pxPts[0].x, pxPts[0].y);
+            ctx.lineTo(pxPts[1].x, pxPts[1].y);
+            ctx.stroke();
+
+            ctx.strokeStyle = kneeDeep ? "#4ade80" : "#d8f370";
+            ctx.beginPath();
+            ctx.moveTo(pxPts[1].x, pxPts[1].y);
+            ctx.lineTo(pxPts[2].x, pxPts[2].y);
+            ctx.lineTo(pxPts[3].x, pxPts[3].y);
+            ctx.stroke();
+
+            for (const p of pxPts) {
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+              ctx.fillStyle = "#ffffff";
+              ctx.fill();
+              ctx.lineWidth = 3;
+              ctx.strokeStyle = "#132f25";
+              ctx.stroke();
+            }
+
+            // Readable live angle pills right next to knee and hip
+            drawBadge(ctx, pxPts[2].x + 14, pxPts[2].y - 12, `Gối ${Math.round(knee)}°`, kneeDeep ? "#4ade80" : "#d8f370");
+            drawBadge(ctx, pxPts[1].x + 14, pxPts[1].y - 12, `Thân ${Math.round(trunk)}°`, trunkWarn ? "#f59e0b" : "#84cc16");
+
+            // Standing-first, debounced Squat FSM (prevents MediaPipe Lite jitter false reps)
+            if (fsm.stage === "waiting") {
+              if (knee >= 155) {
+                fsm.standFrames += 1;
+                if (fsm.standFrames >= 3) {
+                  fsm.stage = "standing";
+                  fsm.standFrames = 0;
+                  setLiveCue("Đã sẵn sàng! Hạ hông chậm xuống để bắt đầu Rep 1.");
+                }
+              } else {
+                fsm.standFrames = 0;
+              }
+            } else if (fsm.stage === "standing") {
+              if (knee < 130) {
+                fsm.downFrames += 1;
+                if (fsm.downFrames >= 3) {
+                  fsm.stage = "down";
+                  fsm.downFrames = 0;
+                  fsm.upFrames = 0;
+                  fsm.downStartedAt = nowMs;
+                  fsm.minKnee = knee;
+                  fsm.trunkAtBottom = trunk;
+                  setLiveCue(trunkWarn ? "Giữ ngực mở, đừng đổ thân quá nhiều!" : "Tốt lắm, hạ hông chậm có kiểm soát...");
+                }
+              } else {
+                fsm.downFrames = 0;
+              }
+            } else if (fsm.stage === "down") {
+              if (knee < fsm.minKnee) {
+                fsm.minKnee = knee;
+                fsm.trunkAtBottom = trunk;
+              }
+              if (knee >= 155) {
+                fsm.upFrames += 1;
+                if (fsm.upFrames >= 2) {
+                  const repDurMs = nowMs - fsm.downStartedAt;
+                  const cooldownOk = nowMs - fsm.lastRepAt >= 500;
+                  fsm.stage = "standing";
+                  fsm.upFrames = 0;
+                  if (repDurMs >= 750 && fsm.minKnee <= 140 && cooldownOk) {
+                    fsm.lastRepAt = nowMs;
+                    fsm.repCount += 1;
+                    const goodDepth = fsm.minKnee <= 102;
+                    const record: LiveRepRecord = {
+                      rep: fsm.repCount,
+                      minKnee: Math.round(fsm.minKnee * 10) / 10,
+                      maxTrunk: Math.round(fsm.trunkAtBottom * 10) / 10,
+                      goodDepth,
+                    };
+                    setReps((prev) => [record, ...prev]);
+                    const msg = goodDepth
+                      ? `Tốt lắm! Rep #${fsm.repCount} đạt độ sâu chuẩn (${record.minKnee}°).`
+                      : `Rep #${fsm.repCount} hơi nông (${record.minKnee}°), lần sau xuống sâu thêm chút nhé.`;
+                    setLiveCue(msg);
+                    speakVi(goodDepth ? `Tốt lắm, rep số ${fsm.repCount}` : `Rep ${fsm.repCount}, xuống sâu hơn chút`, voiceRef.current);
+                  }
+                }
+              } else {
+                fsm.upFrames = 0;
+              }
+            }
+          } else if (nowMs - lastUiSyncRef.current >= 300) {
+            lastUiSyncRef.current = nowMs;
+            setLiveCue("Hãy đứng lùi ra 2–3m để camera thấy rõ trọn vai, hông, gối và cổ chân.");
           }
         }
         rafRef.current = requestAnimationFrame(loop);
