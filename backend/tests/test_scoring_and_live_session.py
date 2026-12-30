@@ -39,6 +39,23 @@ def test_scoring_single_source_of_truth():
     assert compute_session_form_score(fatigued) == 45
     assert compute_average_form_score([98, None, 45]) == 72
 
+    # All-insufficient_data reps (e.g. out-of-frame / low pose quality) must return None, never fake 98/100
+    unverified = {
+        'reps': [
+            {
+                'advanced_metrics': {'smoothness_score': 92.0},
+                'assessment': [
+                    {'rule_id': 'insufficient_depth', 'status': 'insufficient_data'},
+                    {'rule_id': 'excessive_trunk_lean', 'status': 'insufficient_data'},
+                    {'rule_id': 'excessive_shin_angle', 'status': 'insufficient_data'},
+                    {'rule_id': 'uncontrolled_descent', 'status': 'insufficient_data'},
+                ],
+            }
+        ],
+        'session_summary': {'fatigue_indicator': False},
+    }
+    assert compute_session_form_score(unverified) is None
+
 
 def test_live_session_save_and_change_password(tmp_path):
     app = create_app(storage_dir=tmp_path / 'store')

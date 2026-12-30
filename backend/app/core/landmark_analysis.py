@@ -89,7 +89,19 @@ def analyze_landmarks(data, *, min_duration_s=1.0, min_visibility=0.5, bottom_th
     outside_set = set(out_of_frame)
     results = []
     for rep in reps:
+        rep_span_len = max(1, rep.end_frame - rep.start_frame + 1)
+        unreliable_in_rep = sum(
+            (i in low_set or i in outside_set)
+            for i in range(rep.start_frame, rep.end_frame + 1)
+        )
+        # Reject hallucinated reps where >=50% of the rep span (or bottom frame + >=35% of span)
+        # occurs on low-visibility or out-of-frame extrapolated landmarks (e.g. upper-body-only webcam clips).
+        if unreliable_in_rep / rep_span_len >= 0.5 or (
+            rep.bottom_frame in outside_set and unreliable_in_rep / rep_span_len >= 0.35
+        ):
+            continue
         row = asdict(rep)
+        row["rep_id"] = len(results) + 1
         row["low_visibility_frames"] = sum(i in low_set for i in range(rep.start_frame, rep.end_frame + 1))
         bottom_lo, bottom_hi = _smoothing_support(rep.bottom_frame, rep.bottom_frame, len(frames))
         row["low_visibility_near_bottom"] = any(i in low_set for i in range(bottom_lo, bottom_hi + 1))

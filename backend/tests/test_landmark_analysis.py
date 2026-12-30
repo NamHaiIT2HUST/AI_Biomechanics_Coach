@@ -57,3 +57,23 @@ def test_smoothing_support_accounts_for_edge_polynomial_window():
     assert _smoothing_support(17, 19, 20) == (9, 19)
     assert _smoothing_support(8, 10, 20) == (3, 15)
     assert _smoothing_support(0, 1, 3) == (0, 1)
+
+
+def test_upper_body_only_hallucinated_rep_is_rejected():
+    """When >=50% of a rep occurs on out-of-frame / low-visibility lower-body joints (e.g. head-only webcam), reject it."""
+    import numpy as np
+    angles = np.r_[np.full(8, 170.), np.linspace(170, 80, 20, endpoint=False),
+                   np.linspace(80, 170, 21), np.full(8, 170.)]
+    data = {"fps": 30, "width": 1000, "height": 1000, "dominant_side": "right", "frames": []}
+    for i, angle in enumerate(angles):
+        rad = np.radians(angle)
+        hx, hy = 0.5 + 0.2 * np.sin(rad), 1.15 + 0.2 * np.cos(rad)  # off-screen below bottom edge
+        joints = {"shoulder": (0.5, 0.45), "hip": (hx, hy), "knee": (0.5, 1.35), "ankle": (0.5, 1.65)}
+        points = [
+            dict(name="right_" + name, x=x, y=y, visibility=0.92 if name == "shoulder" else 0.12)
+            for name, (x, y) in joints.items()
+        ]
+        data["frames"].append(dict(frame_idx=i, is_detected=True, landmarks=points))
+    result = analyze_landmarks(data)
+    assert result["reps"] == []
+    assert result["out_of_frame_frames"] == len(angles)

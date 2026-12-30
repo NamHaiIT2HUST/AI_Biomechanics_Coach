@@ -74,14 +74,15 @@ def _build_kinematics_series(pose, dominant_side, spans, max_points=450):
         raw_k, raw_t = [], []
         for idx in range(lo, hi + 1):
             pts = {p.get('name'): p for p in frames[idx].get('landmarks', []) if isinstance(p, dict)}
-            norm_pts = [
-                (float(pts[f'{dominant_side}_{j}']['x']), float(pts[f'{dominant_side}_{j}']['y']))
-                for j in ('shoulder', 'hip', 'knee', 'ankle')
-            ]
+            joint_objs = [pts[f'{dominant_side}_{j}'] for j in ('shoulder', 'hip', 'knee', 'ankle')]
+            norm_pts = [(float(p['x']), float(p['y'])) for p in joint_objs]
+            min_vis = min(float(p.get('visibility', 0.0)) for p in joint_objs)
+            in_bounds = all(-0.03 <= nx <= 1.03 and -0.03 <= ny <= 1.03 for nx, ny in norm_pts)
             coords = [(nx * width, ny * height) for nx, ny in norm_pts]
             raw_k.append(calculate_angle_2d(*coords[1:]))
             raw_t.append(calculate_trunk_lean(coords[0], coords[1]))
-            joints_all[idx] = [round(v, 3) for pair in norm_pts for v in pair]
+            if min_vis >= 0.35 and in_bounds:
+                joints_all[idx] = [round(v, 3) for pair in norm_pts for v in pair]
         smooth_k = smooth_signal_1d(raw_k)
         smooth_t = smooth_signal_1d(raw_t)
         for offset, idx in enumerate(range(lo, hi + 1)):
@@ -159,6 +160,13 @@ def analyze_squat_video(video_path, *, camera_view, config=None, engine=None, ev
         warnings.append('Experimental bilateral supplement added reps from the secondary side; verify against video.')
     if camera_view != 'side_90deg':
         warnings.append('Side-view metrics are unavailable for the supplied camera view.')
+    if analysis['analyzed_frames'] > 0 and (
+        analysis['out_of_frame_frames'] / analysis['analyzed_frames'] >= 0.5
+    ):
+        warnings.append(
+            'Lower-body landmarks were outside the camera frame for most of the video; '
+            'place the camera 2-3m away showing full body from head to ankle.'
+        )
     min_fps = config.get('camera', {}).get('min_fps')
     if isinstance(min_fps, Real) and not isinstance(min_fps, bool) and extraction.fps < min_fps:
         warnings.append(f'Video FPS is below the configured recommendation of {min_fps}.')
