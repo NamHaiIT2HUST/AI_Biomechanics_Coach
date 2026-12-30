@@ -45,9 +45,10 @@ function trunkLeanDeg(shoulder: { x: number; y: number }, hip: { x: number; y: n
 }
 
 /**
- * Strict 4-layer anatomical full-body gate:
+ * Strict 4-layer anatomical full-body gate (deep-squat safe):
  * Blocks sitting-at-desk / head-and-shoulders-only webcam poses where MediaPipe
- * extrapolates off-screen hips, knees, and ankles.
+ * extrapolates off-screen hips, knees, and ankles, while staying 100% active even
+ * at the bottom of a deep ass-to-grass squat (uses fold-invariant limb-chain length).
  */
 function isFullBodyInFrame(pts: NormPoint[]): boolean {
   if (pts.length !== 4) return false;
@@ -55,28 +56,26 @@ function isFullBodyInFrame(pts: NormPoint[]): boolean {
 
   // 1. Confidence & presence gate on every required joint
   for (const p of pts) {
-    if ((p.visibility ?? 0) < 0.65) return false;
-    if (p.presence !== undefined && p.presence < 0.6) return false;
+    if ((p.visibility ?? 0) < 0.6) return false;
+    if (p.presence !== undefined && p.presence < 0.55) return false;
   }
 
   // 2. Strict safe inside-frame margin (rejects bottom-edge clamped off-screen legs)
   for (const p of pts) {
-    if (p.x < 0.04 || p.x > 0.96 || p.y < 0.03 || p.y > 0.95) return false;
+    if (p.x < 0.03 || p.x > 0.97 || p.y < 0.02 || p.y > 0.96) return false;
   }
 
-  // 3. Anatomical vertical ordering (head/shoulder above hip, ankle clearly below hip & knee)
-  if (hip.y - shoulder.y < 0.09) return false;
-  if (ankle.y - hip.y < 0.15) return false;
-  if (ankle.y - knee.y < 0.06) return false;
+  // 3. Anatomical vertical ordering (holds even at deep squat bottom where hip drops near knee)
+  if (hip.y - shoulder.y < 0.05) return false;
+  if (ankle.y - knee.y < 0.04) return false;
+  if (ankle.y - hip.y < 0.06) return false;
 
-  // 4. Full-body vertical span & limb segment proportions
-  const bodySpanY = ankle.y - shoulder.y;
-  if (bodySpanY < 0.38) return false;
-
+  // 4. Fold-invariant limb-chain proportions (constant whether standing or deep squatting)
   const torsoLen = Math.hypot(hip.x - shoulder.x, hip.y - shoulder.y);
   const thighLen = Math.hypot(knee.x - hip.x, knee.y - hip.y);
   const shinLen = Math.hypot(ankle.x - knee.x, ankle.y - knee.y);
-  if (torsoLen < 0.09 || thighLen < 0.07 || shinLen < 0.07) return false;
+  if (torsoLen < 0.07 || thighLen < 0.06 || shinLen < 0.06) return false;
+  if (torsoLen + thighLen + shinLen < 0.28) return false;
 
   return true;
 }
